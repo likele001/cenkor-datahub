@@ -236,5 +236,9 @@ git tag v0.2.1 && git push --follow-tags              # 触发 CI + GitHub Relea
 
 内置统一 AI 网关/模型/能力/场景路由/用量/配额/成本框架（`model.code` 与真实 `model_id` 分离，Fernet 密钥加密，4+1 级解析链，参数白名单，主备故障转移与探活降级，月度 block/warn 配额与按命中模型计价）。默认 `AI_PROVIDER=rule` 纯离线、零外网模型请求，升级老部署零配置可用。
 
+### 受控 AI 问数与口径解释（P1-2）
+
+AI 问数支持 `rule`（默认离线规则）与 `llm`（受控 QueryIR JSON，严禁裸 SQL，统一由 metric-engine 编译并强制注入 RowScope）双模式；未登记指标/维度、SQL 注入与越权问法 422 拒绝，配额 429 绝不回退。新增 `POST /api/v1/ai/explain` 基于指标版本 DSL 输出口径说明与 `version_hash`，LLM 故障自动降级 DSL 原文。验收：`scripts/smoke_ai.py`。
+
 - 初始化模型 key 模板：`python scripts/seed_ai_models.py --base-url <网关地址> [--api-key ...]`（业务默认含 `default-chat`/`reasoning-chat`/`fast-chat`/`embedding`/`rerank`/`vision`）。
 - 管理界面：`ai-query` 扩展提供「AI 模型与用量」页（`/ai/models`）；接口与配置详见 `datahub-design/13-AI模型模块.md`。

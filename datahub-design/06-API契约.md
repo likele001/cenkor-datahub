@@ -443,3 +443,17 @@ API Key 校验：`key_prefix` 查 `app_api_key` → `sha256(完整 key)` 比对 
 | GET/POST/PUT/DELETE | `/quota`、`/prices` | 月度配额（block/warn）与成本价目（0 价必须带 note） |
 
 完整字段与设计见 `datahub-design/13-AI模型模块.md`。
+
+## AI 问数网关补充（P1-2，权限 `datahub:ai:query`）
+
+| 方法 | 路径 | 请求体 | 说明 |
+|---|---|---|---|
+| POST | `/api/v1/ai/nl2sql` | `{question?, sql?, limit?, intent?, metric_key?}` | 传 `question` 时按 `AI_PROVIDER` 走规则或受控 QueryIR；`intent="explain"` 走口径解释；传 `sql` 走受控只读白名单 SQL（不变） |
+| POST | `/api/v1/ai/explain` | `{metric_key?, question?, key?}` | 基于 MetricVersion DSL 返回口径说明，附 `version_hash` / `dsl_hash` / `compiled_hash` |
+| POST | `/api/v1/ai/ask` | `{question, session_key?, limit?, intent?, metric_key?}` | 口径类问法或 `intent="explain"` 落 `metric_explain` 意图会话 |
+
+`nl2sql` 问法模式响应 `data` 关键字段：`intent="nl2sql"`、`mode="question"`、`provider`（`rule`/`llm`）、`model_code`、`llm_fallback_rule`、`query_ir`（`metric_key/dimensions/filters/time_range/granularity/limit`）、`metric`、`definition`、`sql`（编译产物，仅展示与审计）、`scope`、`scope_applied`、`columns`、`rows`、`row_count`、`metric_version`、`masks_applied`、`chart_suggestion`。
+
+`explain` 响应 `data`：`intent="metric_explain"`、`provider`、`degraded`、`metric_key`、`metric`、`explanation`、`highlights`、`definition`、`dsl`、`version_hash`、`dsl_hash`、`compiled_hash`、`metric_version`。
+
+业务错误码（HTTP 状态码即真实码，错误码位于 `data.error`）：`422 AI_UNSAFE_QUESTION`（问法注入/越权特征）、`422 AI_IR_FORBIDDEN_SQL`（IR 携带裸 SQL/禁用键/注入片段）、`422 AI_METRIC_NOT_ALLOWED`（未发布或不可见指标）、`422 AI_IR_INVALID_DIMENSION` / `AI_IR_INVALID_FILTER`（维度/过滤字段越界）、`422 NO_METRIC_MATCH`（规则无匹配）、`429 QUOTA_EXCEEDED`（AI 配额超限，不回退）、`404 NOT_FOUND`（口径解释指标不存在或未发布）。

@@ -37,12 +37,22 @@ class AskIn(BaseModel):
     question: str
     session_key: str | None = None
     limit: int | None = None
+    intent: str | None = None
+    metric_key: str | None = None
 
 
 class Nl2SqlIn(BaseModel):
     question: str | None = None
     sql: str | None = None
     limit: int | None = None
+    intent: str | None = None
+    metric_key: str | None = None
+
+
+class ExplainIn(BaseModel):
+    question: str | None = None
+    metric_key: str | None = None
+    key: str | None = None
 
 
 class SaveComponentIn(BaseModel):
@@ -66,6 +76,11 @@ def ask(payload: AskIn, user: CurrentUser = Depends(_AI_QUERY)) -> dict:
 @router.post("/nl2sql")
 def nl2sql(payload: Nl2SqlIn, user: CurrentUser = Depends(_AI_QUERY)) -> dict:
     return ok(_service().nl2sql(user, payload.model_dump()))
+
+
+@router.post("/explain")
+def explain(payload: ExplainIn, user: CurrentUser = Depends(_AI_QUERY)) -> dict:
+    return ok(_service().explain_metric(user, payload.model_dump()))
 
 
 @router.get("/conversations")
