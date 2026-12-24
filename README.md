@@ -242,3 +242,13 @@ AI 问数支持 `rule`（默认离线规则）与 `llm`（受控 QueryIR JSON，
 
 - 初始化模型 key 模板：`python scripts/seed_ai_models.py --base-url <网关地址> [--api-key ...]`（业务默认含 `default-chat`/`reasoning-chat`/`fast-chat`/`embedding`/`rerank`/`vision`）。
 - 管理界面：`ai-query` 扩展提供「AI 模型与用量」页（`/ai/models`）；接口与配置详见 `datahub-design/13-AI模型模块.md`。
+
+## 事件订阅与 Webhook（P1-3）
+
+内置通用领域事件目录（`metric.published`、`dataset.pinned`、`dashboard.published`、`quality.failed`、`sync.completed`、`sync.failed`、`alert.triggered`、`channel.test`）与 Webhook 订阅投递：
+
+- **订阅管理**：`/api/v1/events/subscriptions` CRUD；`secret` 使用 Fernet 加密落库，仅在创建/轮换响应一次性返回明文，列表/详情只回 `secret_hint`；自定义请求头禁止覆盖 `X-DataHub-*` 与 `Host` 等保留头。
+- **签名验签**：每个请求携带 `X-DataHub-Signature: sha256=<hex>`（对实际发送的原始 body 字节做 HMAC-SHA256），另带 `X-DataHub-Event`、`X-DataHub-Delivery`、`X-DataHub-Event-Id`、`X-DataHub-Timestamp`。
+- **异步可靠投递**：业务提交后仅写 outbox 表 `event_delivery`（不阻塞请求），由 `datahub-worker` 内投递泵异步执行；失败按 `retry_base_seconds * 2^(n-1)` 指数退避重试（默认基数 2s，重试 3 次即 2s/4s/8s），耗尽进入 `failed`；`POST /api/v1/events/deliveries/{id}/replay` 生成新投递行重放且不篡改原日志；进程崩溃后 `delivering` 超 120s 自动回收重投。
+- **管理界面**：「事件订阅」页（`/events`，由 `ai-query` 插件前端注册，权限 `datahub:event:read`）。
+- **验收**：`python scripts/smoke_events.py --user smoke_admin --password ...`（20 项判据，含真实发布指标触发、HMAC 验签、2/4/8s 退避、重放与密钥轮换）。

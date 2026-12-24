@@ -55,7 +55,7 @@ G7_HITS="$(grep -Ein "metric-engine|governance|dashboard-studio|manufacturing-me
 if [ -n "$G7_HITS" ]; then fail G7 "requirements.txt 出现闭源依赖：$G7_HITS"; else pass G7 "核心依赖无闭源包"; fi
 
 # G8 P1 核心模块与冒烟/种子脚本存在且语法可解析（不启动服务、不写 __pycache__）
-G8_FILES="backend/app/models/ai_model.py backend/app/services/ai_registry.py backend/app/services/ai_client.py backend/app/services/ai_metering.py backend/app/api/v1/ai_models.py backend/app/api/v1/ai_usage.py backend/app/core/cache_l2.py scripts/seed_ai_models.py scripts/smoke_ai_models.py scripts/smoke_ai.py scripts/smoke_cache_l2.py scripts/smoke_tenant_quota.py"
+G8_FILES="backend/app/models/ai_model.py backend/app/services/ai_registry.py backend/app/services/ai_client.py backend/app/services/ai_metering.py backend/app/api/v1/ai_models.py backend/app/api/v1/ai_usage.py backend/app/core/cache_l2.py scripts/seed_ai_models.py scripts/smoke_ai_models.py scripts/smoke_ai.py scripts/smoke_cache_l2.py scripts/smoke_tenant_quota.py backend/app/models/event.py backend/app/services/event_bus.py backend/app/services/event_delivery.py backend/app/api/v1/events.py scripts/smoke_events.py"
 G8_MISSING=""
 for f in $G8_FILES; do
   if [ ! -s "$f" ]; then

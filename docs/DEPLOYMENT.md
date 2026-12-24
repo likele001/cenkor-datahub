@@ -345,3 +345,10 @@ bash scripts/make_release.sh --check    # 仅做交付物静态校验，不打�
 2. 生产密钥推荐写入数据库（Fernet 加密落库）：在「AI 模型与用量」页配置网关 API Key 或执行 `scripts/seed_ai_models.py --api-key ...`。`.env` 中 `AI_API_KEY` 等仅作 DB 未配置时的兜底；启用真实 LLM 调用需显式改 `AI_PROVIDER=llm`。
 3. 进程重启归属：API（8610）由**宝塔面板**托管，只能 kill 进程等自愈（健康判据 `/api/v1/health/deep` 与 `deploy/shared/post-deploy-check.sh --form baota`）；`datahub-worker`、`datahub-scheduler` 归 systemd，修改 AI/缓存配置后执行 `systemctl restart datahub-worker datahub-scheduler`。
 4. 验收脚本：`scripts/smoke_ai_models.py`（24 项，内置本机 mock，不产生外网调用）与 `scripts/seed_ai_models.py`（幂等）。
+
+### 事件订阅投递泵（P1-3）
+
+- Webhook 投递由 `datahub-worker` 进程内的守护线程 `event-delivery-pump` 执行（DB outbox 认领，无独立新 systemd 单元）；`datahub-api` 只负责写 `event_delivery` outbox 与查询接口。
+- 配置项（`backend/.env` 或 `deploy/shared/.env`）：`EVENT_WORKER_POLL_SECONDS`（默认 `1.0`，最小 0.3）、`EVENT_DISPATCH_BATCH`（默认 `20`）。
+- **重启纪律**：修改 `app/services/event_delivery.py`、`event_bus.py` 或 `worker/main.py` 后必须 `sudo systemctl restart datahub-worker datahub-scheduler`；API（宝塔托管）改动只能 `kill` 8610 端口进程等宝塔自愈（健康判据 `/api/v1/health/deep` 200，等待窗口 ≥180s），严禁手工 `nohup`/`setsid` 拉起或改交 systemd。
+- 排查：投递卡在 `delivering` 超过 120s 会被自动回收重投；全部重试失败进入 `failed`，可在「事件订阅 → 投递日志」或调用 `/api/v1/events/deliveries/{id}/replay` 重放。

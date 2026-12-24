@@ -457,3 +457,30 @@ API Key 校验：`key_prefix` 查 `app_api_key` → `sha256(完整 key)` 比对 
 `explain` 响应 `data`：`intent="metric_explain"`、`provider`、`degraded`、`metric_key`、`metric`、`explanation`、`highlights`、`definition`、`dsl`、`version_hash`、`dsl_hash`、`compiled_hash`、`metric_version`。
 
 业务错误码（HTTP 状态码即真实码，错误码位于 `data.error`）：`422 AI_UNSAFE_QUESTION`（问法注入/越权特征）、`422 AI_IR_FORBIDDEN_SQL`（IR 携带裸 SQL/禁用键/注入片段）、`422 AI_METRIC_NOT_ALLOWED`（未发布或不可见指标）、`422 AI_IR_INVALID_DIMENSION` / `AI_IR_INVALID_FILTER`（维度/过滤字段越界）、`422 NO_METRIC_MATCH`（规则无匹配）、`429 QUOTA_EXCEEDED`（AI 配额超限，不回退）、`404 NOT_FOUND`（口径解释指标不存在或未发布）。
+
+## 事件订阅与 Webhook（P1-3）
+
+权限：查询 `datahub:event:read`；创建/修改/删除/测试/重放 `datahub:event:write`。统一返回壳 `{code:0, data:...}`，错误码见下。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/events/catalog` | 事件目录（8 类内置事件，`enabled` 状态） |
+| GET | `/api/v1/events/subscriptions` | 订阅列表（不含 `secret` 明文，仅 `secret_hint`/`has_secret`） |
+| POST | `/api/v1/events/subscriptions` | 新建订阅：`{key, name, target_url, event_types, secret?, headers?, enabled?, timeout_seconds?, max_retries?, retry_base_seconds?}`；`event_types=[]` 表示订阅全部已启用事件；不传 `secret` 自动生成；**仅本响应返回一次明文 `secret`** |
+| GET | `/api/v1/events/subscriptions/{id}` | 订阅详情（无 `secret` 明文） |
+| PUT | `/api/v1/events/subscriptions/{id}` | 更新订阅；`secret` 留空不修改，`clear_secret=true` 或传非空 `secret` 轮换密钥并一次性返回新明文 |
+| DELETE | `/api/v1/events/subscriptions/{id}` | 删除订阅及其投递记录 |
+| POST | `/api/v1/events/subscriptions/{id}/test` | 向该订阅强制发送一条 `channel.test` 测试事件 |
+| GET | `/api/v1/events/deliveries` | 投递日志列表，支持 `status/event_type/subscription_id/page/page_size` 过滤 |
+| GET | `/api/v1/events/deliveries/{id}` | 投递详情（含 `payload` 与最近 20 次 `attempt_log`） |
+| POST | `/api/v1/events/deliveries/{id}/replay`（别名 `/retry`） | 重放投递：新建 `replay_of_id` 指向原行的投递记录，原记录保持不变 |
+
+**Webhook 请求头契约**：
+
+- `X-DataHub-Signature: sha256=<hmac_sha256_hex>`：密钥为订阅 `secret`，消息为实际发送的原始请求体字节；订阅方应使用 `hmac.compare_digest` 验签。
+- `X-DataHub-Event`：事件类型；`X-DataHub-Delivery`：投递行 ID；`X-DataHub-Event-Id`：领域事件 ID（重放沿用原事件 ID，订阅方需按 `X-DataHub-Event-Id` 幂等去重）；`X-DataHub-Timestamp`：Unix 秒时间戳。
+- 请求体 envelope：`{"id": "<event_id>", "type": "<event_type>", "occurred_at": "<iso8601>", "source": "<来源>", "data": {...}}`。
+
+**重试与状态机**：`pending`/`retrying` → `delivering` → `succeeded` / `failed`（或 `canceled`）。`max_retries` 默认 3（总尝试次数 `1 + max_retries`），第 n 次失败后等待 `retry_base_seconds * 2^(n-1)` 秒（默认 2/4/8s）。HTTP 2xx 视为成功，其余状态码或超时/网络异常均触发重试。
+
+**错误码**：`INVALID_WEBHOOK_URL`（非 http/https 或内嵌账密 URL，422）、`INVALID_EVENT_TYPE`（未登记或已停用事件类型，422）、`INVALID_HEADER`（非法头或覆盖保留头，422）、`CONFLICT`（订阅 `key` 重复，409）、`SUBSCRIPTION_DELETED` / `SUBSCRIPTION_DISABLED`（重放时原订阅不存在或已停用，422）、`NOT_FOUND`（404）。

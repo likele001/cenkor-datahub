@@ -130,6 +130,22 @@ def main() -> int:
         "[worker] started, poll_interval=%.1fs max_concurrency=%d", args.interval, max_workers
     )
     fired: set[tuple[int, str]] = set()
+
+    def _event_pump() -> None:
+        from app.services.event_delivery import dispatch_due_deliveries
+
+        interval = max(0.3, float(getattr(settings, "EVENT_WORKER_POLL_SECONDS", 1.0) or 1.0))
+        batch = max(1, min(int(getattr(settings, "EVENT_DISPATCH_BATCH", 20) or 20), 200))
+        logger.info("[worker] 事件投递泵启动 interval=%.1fs batch=%d", interval, batch)
+        while running:
+            try:
+                dispatch_due_deliveries(limit=batch)
+            except Exception as exc:  # noqa: BLE001 - 泵异常不退出，持续自愈
+                logger.warning("[worker] 事件投递泵异常: %s", str(exc)[:200])
+            time.sleep(interval)
+
+    pump_thread = threading.Thread(target=_event_pump, name="event-delivery-pump", daemon=True)
+    pump_thread.start()
     try:
         while running:
             now = datetime.now(_TZ)

@@ -21,6 +21,7 @@ from app.api.v1 import (
     data_service,
     datasets,
     enterprise,
+    events,
     extensions,
     health,
     lineage,
@@ -193,6 +194,7 @@ app.include_router(alerts.router, prefix="/api/v1")
 app.include_router(sources.router, prefix="/api/v1")
 app.include_router(sync_alerts.router, prefix="/api/v1")
 app.include_router(notify_channels.router, prefix="/api/v1")
+app.include_router(events.router, prefix="/api/v1")
 app.include_router(search.router, prefix="/api/v1")
 app.include_router(extensions.router, prefix="/api/v1")
 app.include_router(market.router, prefix="/api/v1")

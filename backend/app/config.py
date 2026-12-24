@@ -107,6 +107,10 @@ class Settings(BaseSettings):
     AI_TIMEOUT_SECONDS: int = 30
     AI_MAX_RETRIES: int = 1
 
+    # P1-3 事件订阅与 Webhook（投递由 datahub-worker 后台泵执行）
+    EVENT_WORKER_POLL_SECONDS: float = 1.0
+    EVENT_DISPATCH_BATCH: int = 20
+
     AUDIT_RETENTION_DAYS: int = 180
     APIKEY_ENABLED: bool = True
 

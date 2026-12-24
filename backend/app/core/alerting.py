@@ -152,6 +152,18 @@ def _dispatch(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
     config = get_alert_config(db)
     variables = build_variables(payload)
     channel_result = dispatch_channels(db, variables, config["channels"] or None)
+    if str(payload.get("event")) == "sync_job_failed":
+        from app.services.event_bus import emit_event_safe
+
+        emit_event_safe(
+            "alert.triggered",
+            {
+                "channel_source": "sync_alert", "job_key": payload.get("job_key", ""),
+                "run_id": payload.get("run_id"), "status": payload.get("status", ""),
+                "message": str(payload.get("error") or "")[:300],
+            },
+            source="core.alerting",
+        )
     if channel_result is not None:
         return channel_result
     targets = resolve_targets(db)
@@ -200,6 +212,19 @@ def handle_run_outcome(
     error_msg: str,
 ) -> dict[str, Any] | None:
     """任务终态后的告警处理；任何异常都吞掉，不影响同步主流程。"""
+    try:
+        from app.services.event_bus import emit_event_safe
+
+        run_info = {
+            "job_key": job.key, "job_id": int(job.id), "job_name": job.name, "run_id": run.id,
+            "status": status, "rows_read": int(run.rows_read or 0), "rows_written": int(run.rows_written or 0),
+        }
+        if status == "success":
+            emit_event_safe("sync.completed", run_info, source="core.alerting")
+        elif status in ("failed", "partial"):
+            emit_event_safe("sync.failed", {**run_info, "error": str(error_msg or "")[:500]}, source="core.alerting")
+    except Exception:  # noqa: BLE001
+        pass
     try:
         config = get_alert_config(db)
         now = _now()

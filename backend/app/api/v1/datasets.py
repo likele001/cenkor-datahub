@@ -82,7 +82,15 @@ def update_dataset_pins(
     key: str, payload: DatasetPinsIn, user: CurrentUser = Depends(_WRITE)
 ) -> dict:
     enterprise_hooks.check_resource(user, "dataset", key)
-    return ok(_extension_service().update_dataset_pins(user, key, payload.model_dump()))
+    data = _extension_service().update_dataset_pins(user, key, payload.model_dump())
+    from app.services.event_bus import emit_event_safe
+
+    emit_event_safe(
+        "dataset.pinned",
+        {"key": key, "dataset_key": key, "pins": payload.pins, "pins_count": len(payload.pins or []), "updated_by": getattr(user, "username", "")},
+        source="core.datasets",
+    )
+    return ok(data)
 
 
 @router.post("/{key}/query")

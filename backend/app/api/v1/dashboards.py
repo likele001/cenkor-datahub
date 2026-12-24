@@ -125,6 +125,14 @@ def publish_dashboard(key: str, user: CurrentUser = Depends(_PUBLISH)) -> dict:
     enterprise_hooks.check_publish(user, "dashboard", key)
     data = _dashboard_service().publish_dashboard(user, key)
     enterprise_hooks.after_publish(user, "dashboard", key)
+    from app.services.event_bus import emit_event_safe
+
+    ver = (data.get("current_version") or data.get("version")) if isinstance(data, dict) else None
+    emit_event_safe(
+        "dashboard.published",
+        {"key": key, "dashboard_key": key, "version": ver, "published_by": getattr(user, "username", "")},
+        source="core.dashboards",
+    )
     return ok(data)
 
 

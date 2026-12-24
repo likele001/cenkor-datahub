@@ -164,6 +164,19 @@ def publish_metric(
     enterprise_hooks.check_publish(user, "metric", key)
     data = _extension_service().publish_metric(user, key, payload.model_dump() if payload else {})
     enterprise_hooks.after_publish(user, "metric", key)
+    from app.services.event_bus import emit_event_safe
+
+    emit_event_safe(
+        "metric.published",
+        {
+            "key": key,
+            "metric_key": key,
+            "name": (data.get("name") if isinstance(data, dict) else "") or "",
+            "version": (data.get("current_version") or data.get("version")) if isinstance(data, dict) else None,
+            "published_by": getattr(user, "username", ""),
+        },
+        source="core.metrics",
+    )
     return ok(data)
 
 
