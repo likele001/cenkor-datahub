@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 发布 tag 校验与打标（C-14）：
 #   1) 校验 VERSION 语义化版本、CHANGELOG 条目、dist-release/v<version>/SHA256SUMS 与 RELEASE.json；
-#   2) 若当前目录是 git 仓库，则创建 annotated tag v<version>（--push 时推送远端）；
+#   2) 若当前目录是 git 仓库，则创建轻量 tag v<version>（与 cenkor-admin 一致；--push 时推送远端）；
 #   3) 非 git 目录（离线交付包）则写入/刷新 RELEASE-TAG 与 RELEASE.json 中的 tag 信息并给出提示。
 # 用法：bash scripts/release_tag.sh [--push] [--dir dist-release/v0.2.0]
 set -uo pipefail
@@ -55,7 +55,7 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
   if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
     echo "INFO: git tag ${TAG} 已存在"
   else
-    git tag -a "$TAG" -m "Release ${VERSION}" || { echo "FAIL: 创建 tag ${TAG} 失败" >&2; exit 1; }
+    git tag "$TAG" || { echo "FAIL: 创建 tag ${TAG} 失败" >&2; exit 1; }
     echo "PASS: 已创建 git tag ${TAG}"
   fi
   if [[ $PUSH -eq 1 ]]; then
@@ -67,7 +67,7 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
 else
   printf '%s\n' "$TAG" > "$REL_DIR/RELEASE-TAG"
   echo "PASS: 当前目录不是 git 仓库，已写入 $REL_DIR/RELEASE-TAG=${TAG}"
-  echo "提示：在正式 git 仓库中执行本脚本会自动创建 annotated tag ${TAG}"
+  echo "提示：在正式 git 仓库中执行本脚本会自动创建轻量 tag ${TAG}"
 fi
 
 echo "RESULT: PASS  version=${VERSION} tag=${TAG}"

@@ -4,9 +4,11 @@ on:
   push:
     tags:
       - "v*"
+  # 手动重发入口：在 Actions 里选择 vX.Y.Z 标签运行（与 cenkor-admin 一致）
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   release:
@@ -24,8 +26,12 @@ jobs:
         with:
           node-version: "22"
 
-      - name: 校验 tag 与 VERSION / CHANGELOG 一致
+      - name: 校验在 tag 上运行且 tag 与 VERSION / CHANGELOG 一致
         run: |
+          if [ "${GITHUB_REF#refs/tags/}" = "$GITHUB_REF" ]; then
+            echo "::error::本工作流必须在 tag 上运行（当前 ${GITHUB_REF}）。手动触发时请在「Use workflow from」里选择 vX.Y.Z 标签。"
+            exit 1
+          fi
           VERSION="$(tr -d '\r\n' < VERSION)"
           TAG="${GITHUB_REF_NAME}"
           test "${TAG}" = "v${VERSION}" || { echo "tag ${TAG} 与 VERSION v${VERSION} 不一致"; exit 1; }
@@ -64,3 +70,41 @@ jobs:
         with:
           name: cenkor-datahub-release-${{ github.ref_name }}
           path: dist-release/${{ github.ref_name }}/
+
+      - name: 生成发版说明
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          version = Path("VERSION").read_text(encoding="utf-8").strip()
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          m = re.search(
+              rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+              changelog,
+              re.S | re.M,
+          )
+          notes = m.group(1).strip() if m else ""
+          body = [f"## Cenkor DataHub v{version}", ""]
+          if notes:
+              body.append(notes)
+              body.append("")
+          body.extend([
+              "### 交付包",
+              f"- 附件包含 `cenkor-datahub-{version}-{{baota,docker,native,src}}.tar.gz`、`SHA256SUMS`、`RELEASE.json` 等",
+              "- 校验：`sha256sum -c SHA256SUMS`",
+              "- 部署与升级文档：`docs/DEPLOYMENT.md`、`docs/UPGRADE-ROLLBACK.md`",
+              "",
+          ])
+          Path(os.environ["RUNNER_TEMP"], "release-body.md").write_text("\n".join(body), encoding="utf-8")
+          print("\n".join(body))
+          PY
+
+      - name: 创建 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/release-body.md
+          files: dist-release/${{ github.ref_name }}/*
+          fail_on_unmatched_files: true
+          generate_release_notes: false
