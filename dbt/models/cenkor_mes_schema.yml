@@ -1,0 +1,32 @@
+version: 2
+
+models:
+  - name: dwd_cenkor_mes_work_order
+    description: 真实 cenkor_mes 工单明细（数量 qty->plan_qty，车间取首道工序车间）
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: order_no
+        tests: [not_null]
+  - name: dwd_cenkor_mes_production_report
+    description: 真实 cenkor_mes 报工明细（产量口径 qc_approved 的 good_qty）
+    columns:
+      - name: report_id
+        tests: [unique, not_null]
+      - name: good_qty
+        tests: [not_null]
+  - name: dwd_cenkor_mes_inspection
+    description: 真实 cenkor_mes 质检单明细
+    columns:
+      - name: inspect_id
+        tests: [unique, not_null]
+  - name: dwd_cenkor_mes_equipment_downtime
+    description: 真实 cenkor_mes 设备停机明细
+    columns:
+      - name: downtime_id
+        tests: [unique, not_null]
+  - name: dwd_cenkor_mes_stock_snapshot
+    description: 真实 cenkor_mes 库存余额明细
+    columns:
+      - name: snapshot_id
+        tests: [unique, not_null]

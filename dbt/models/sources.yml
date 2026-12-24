@@ -55,3 +55,57 @@ sources:
         description: 返工
       - name: ods_datahub_demo_stock_move
         description: 出入库
+
+  - name: cenkor_mes
+    description: "真实 cenkor_mes 业务库 ODS 镜像（scripts/onboard_mes_source.py 同步，独立于 demo 源）"
+    database: "{{ var('ods_database', 'datahub_ods') }}"
+    schema: "{{ var('ods_database', 'datahub_ods') }}"
+    meta:
+      source_system: cenkor_mes
+    tables:
+      - name: ods_cenkor_mes_work_order
+        description: 工单（源表 work_orders）
+        columns:
+          - name: id
+            tests: [not_null]
+          - name: updated_at
+            tests: [not_null]
+      - name: ods_cenkor_mes_task
+        description: 生产任务（源表 tasks）
+      - name: ods_cenkor_mes_report
+        description: 报工（源表 reports，产量口径 status='qc_approved' 的 good_qty）
+        columns:
+          - name: id
+            tests: [not_null]
+          - name: good_qty
+            tests: [not_null]
+      - name: ods_cenkor_mes_report_unit
+        description: 逐件报工（源表 report_units）
+      - name: ods_cenkor_mes_inspection_order
+        description: 质检单（源表 inspection_orders）
+      - name: ods_cenkor_mes_inspection_order_item
+        description: 质检明细（源表 inspection_order_items）
+      - name: ods_cenkor_mes_equipment
+        description: 设备台账（源表 equipment）
+      - name: ods_cenkor_mes_equipment_downtime
+        description: 设备停机（源表 equipment_downtimes）
+      - name: ods_cenkor_mes_stock
+        description: 库存（源表 stocks）
+      - name: ods_cenkor_mes_stock_batch
+        description: 批次库存（源表 stock_batch）
+      - name: ods_cenkor_mes_warehouse
+        description: 仓库（源表 warehouses）
+      - name: ods_cenkor_mes_material
+        description: 物料（源表 materials）
+      - name: ods_cenkor_mes_material_issue
+        description: 领料单（源表 material_issues）
+      - name: ods_cenkor_mes_process
+        description: 工序（源表 processes）
+      - name: ods_cenkor_mes_process_route
+        description: 工艺路线（源表 process_routes）
+      - name: ods_cenkor_mes_purchase_order
+        description: 采购订单（源表 purchase_orders）
+      - name: ods_cenkor_mes_purchase_order_item
+        description: 采购明细（源表 purchase_order_items）
+      - name: ods_cenkor_mes_product
+        description: 产品主数据（源表 products）
