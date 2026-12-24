@@ -256,6 +256,94 @@ def main() -> int:
         f"items={len(items)}",
     )
 
+    # ---------- P1-1 跨租户越权隔离（指标 / 血缘 / 工作空间切换） ----------
+    import urllib.error as _ue
+    import urllib.request as _ur
+    import uuid as _uuid
+
+    def _http_with_token(token: str, method: str, path: str, body: dict | None = None, ws: str | None = None) -> tuple[int, dict]:
+        req = _ur.Request(
+            admin.base + path,
+            data=json.dumps(body).encode("utf-8") if body is not None else None,
+            method=method,
+        )
+        req.add_header("Content-Type", "application/json")
+        if token:
+            req.add_header("Authorization", "Bearer " + token)
+        if ws:
+            req.add_header("X-Workspace", ws)
+        try:
+            with _ur.urlopen(req, timeout=30) as r:
+                return r.status, json.loads(r.read().decode("utf-8"))
+        except _ue.HTTPError as e:
+            raw = e.read().decode("utf-8")
+            try:
+                return e.code, json.loads(raw)
+            except Exception:
+                return e.code, {"raw": raw}
+
+    ws_a = "tnt_m2_a_" + _uuid.uuid4().hex[:4]
+    ws_b = "tnt_m2_b_" + _uuid.uuid4().hex[:4]
+    m_key = "tnt_m2_m_" + _uuid.uuid4().hex[:5]
+    uid_tb = _ensure_user(admin, "authz_tenant_b", ["viewer"])
+    uid_ta = _ensure_user(admin, "authz_tenant_a", ["viewer"])
+    try:
+        admin.call("POST", "/api/v1/enterprise/workspaces", {"code": ws_a, "name": "M2越权租户A"})
+        admin.call("POST", "/api/v1/enterprise/workspaces", {"code": ws_b, "name": "M2越权租户B"})
+        admin.call("POST", f"/api/v1/enterprise/workspaces/{ws_b}/members", {"user_id": uid_tb, "role": "member"})
+        admin.call("POST", f"/api/v1/enterprise/workspaces/{ws_a}/members", {"user_id": uid_ta, "role": "member"})
+        dsl = (
+            f"schema_version: 1\nkey: {m_key}\nname: M2租户隔离指标\nbusiness_domain: production\n"
+            "metric_type: atom\nunit: 件\nprecision: 0\n"
+            "source: {table: dws_production_output_daily, dbt_model: dws_production_output_daily}\n"
+            "measure: {column: finished_qty, aggregate: sum}\n"
+            "time_window: {column: stat_date, granularity: day, default: last_7_days}\n"
+            "dimensions: [date]\n"
+        )
+        st_ca, _ = _http_with_token(admin.token, "POST", "/api/v1/metrics", {"dsl_yaml": dsl}, ws=ws_a)
+        _, r_list_a = _http_with_token(admin.token, "GET", "/api/v1/metrics?page=1&page_size=200", ws=ws_a)
+        keys_a = [i["key"] for i in (r_list_a.get("data") or {}).get("items", [])]
+
+        _, r_lb = _http_with_token("", "POST", "/api/v1/auth/login", {"username": "authz_tenant_b", "password": "TempPass12345"})
+        tb_tok = (r_lb.get("data") or {}).get("access_token", "")
+        _, r_la = _http_with_token("", "POST", "/api/v1/auth/login", {"username": "authz_tenant_a", "password": "TempPass12345"})
+        ta_tok = (r_la.get("data") or {}).get("access_token", "")
+
+        _, r_list_b = _http_with_token(tb_tok, "GET", "/api/v1/metrics?page=1&page_size=200", ws=ws_b)
+        keys_b = [i["key"] for i in (r_list_b.get("data") or {}).get("items", [])]
+        st_dm = _http_with_token(tb_tok, "GET", f"/api/v1/metrics/{m_key}", ws=ws_b)[0]
+        st_dl = _http_with_token(tb_tok, "GET", f"/api/v1/lineage/metric/{m_key}?depth=1", ws=ws_b)[0]
+        st_sw = _http_with_token(ta_tok, "GET", "/api/v1/metrics?page=1&page_size=10", ws=ws_b)[0]
+        ck.check(
+            "AUTH-T 跨租户指标列表/详情隔离，跨租户切换 403",
+            st_ca == 200 and m_key in keys_a and m_key not in keys_b and st_dm == 404 and st_sw == 403,
+            f"ca={st_ca} in_a={m_key in keys_a} in_b={m_key not in keys_b} detail_b={st_dm} switch_b={st_sw}",
+        )
+        ck.check("AUTH-T 跨租户血缘追踪 404", st_dl == 404, f"http={st_dl}")
+    finally:
+        sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1] / "backend"))
+        try:
+            from sqlalchemy import text as _text
+            from app.db import SessionLocal as _SL
+
+            db = _SL()
+            try:
+                db.execute(_text("DELETE FROM ent_workspace WHERE code LIKE 'tnt_m2_%'"))
+                db.execute(_text("DELETE FROM ent_workspace_resource WHERE resource_key LIKE 'tnt_m2_%'"))
+                rows = db.execute(_text("SELECT id FROM metric WHERE key LIKE 'tnt_m2_m_%'")).fetchall()
+                for (mid,) in rows:
+                    db.execute(_text("UPDATE metric SET current_version_id=NULL WHERE id=:i"), {"i": mid})
+                    db.execute(_text("DELETE FROM metric_dimension WHERE metric_id=:i"), {"i": mid})
+                    db.execute(_text("DELETE FROM metric_version WHERE metric_id=:i"), {"i": mid})
+                    db.execute(_text("DELETE FROM metric WHERE id=:i"), {"i": mid})
+                db.commit()
+            except Exception:
+                db.rollback()
+            finally:
+                db.close()
+        except Exception as exc:  # noqa: BLE001
+            print("WARN m2 cross-tenant cleanup:", exc)
+
     print(f"RESULT: {'PASS' if not ck.failures else 'FAIL'} failures={len(ck.failures)}")
     if ck.failures:
         print("FAILED:", ", ".join(ck.failures))

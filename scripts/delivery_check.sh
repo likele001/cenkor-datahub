@@ -141,10 +141,11 @@ echo "[7] CI 门禁与冒烟脚本"
 for f in scripts/guard.sh scripts/check-migration-graph.py scripts/smoke.py scripts/smoke_metrics.py \
          scripts/smoke_datasets.py scripts/smoke_quality.py scripts/smoke_m2_authz_catalog.py \
          scripts/smoke_m3.py scripts/ws_probe.py scripts/create_admin.py scripts/init_content.py \
-         scripts/onboard_mes_source.py scripts/verify_m1_dbt.py scripts/smoke_cache_l2.py; do
+         scripts/onboard_mes_source.py scripts/verify_m1_dbt.py scripts/smoke_cache_l2.py \
+         scripts/smoke_tenant_quota.py; do
   [[ -s "$f" ]] && ok "$f" || bad "缺少 $f"
 done
-if python3 -m py_compile scripts/init_content.py scripts/onboard_mes_source.py scripts/verify_m1_dbt.py scripts/smoke_cache_l2.py 2>/dev/null; then
+if python3 -m py_compile scripts/init_content.py scripts/onboard_mes_source.py scripts/verify_m1_dbt.py scripts/smoke_cache_l2.py scripts/smoke_tenant_quota.py 2>/dev/null; then
   ok "初始化/接入/验收 Python 脚本语法可编译"
 else
   bad "初始化/接入/验收 Python 脚本语法编译失败"
