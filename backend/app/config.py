@@ -111,6 +111,17 @@ class Settings(BaseSettings):
     EVENT_WORKER_POLL_SECONDS: float = 1.0
     EVENT_DISPATCH_BATCH: int = 20
 
+    # P1-4 异步导出（CSV/Excel/Parquet，worker 后台执行写 MinIO datahub-lake/exports/）
+    EXPORT_POLL_SECONDS: float = 2.0
+    EXPORT_BATCH_ROWS: int = 5000
+    EXPORT_MAX_ROWS: int = 1000000
+    EXPORT_RETENTION_HOURS: int = 24
+    EXPORT_TOKEN_TTL_SECONDS: int = 300
+    EXPORT_PRESIGN_TTL_SECONDS: int = 300
+    EXPORT_MAX_ACTIVE_PER_USER: int = 5
+    EXPORT_STALE_MINUTES: int = 30
+    EXPORT_QUERY_TIMEOUT_SECONDS: int = 300
+
     AUDIT_RETENTION_DAYS: int = 180
     APIKEY_ENABLED: bool = True
 

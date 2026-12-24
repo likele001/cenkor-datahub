@@ -22,13 +22,13 @@ def test_core_migration_graph_single_head():
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "core: revisions=" in result.stdout
-    assert "head=20261225_0900_events" in result.stdout
+    assert "head=20261225_1000_exports" in result.stdout
 
 
 def test_core_chain_heads_single_head():
     from app.api.v1.health import _chain_heads
 
-    assert _chain_heads(None) == ["20261225_0900_events"]
+    assert _chain_heads(None) == ["20261225_1000_exports"]
 
 
 def test_extension_chain_head_ignores_new_core_head(tmp_path):

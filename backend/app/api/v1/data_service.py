@@ -1,4 +1,4 @@
-﻿"""数据服务网关（B-SV-02 ~ B-SV-04）：核心只做权限校验与委托，实现体在 data-service 扩展。
+"""数据服务网关（B-SV-02 ~ B-SV-04）：核心只做权限校验与委托，实现体在 data-service 扩展。
 
 公共入口（API Key 鉴权）：
 - GET  /api/v1/data-service/openapi.json   公开的 OpenAPI 文档（仅包含已发布接口）
@@ -168,6 +168,17 @@ def preview_openapi(user: CurrentUser = Depends(_ADMIN)) -> dict:
 @router.get("/openapi.json")
 def openapi_document() -> dict:
     return _service().openapi_document()
+
+
+@router.post("/exports/{export_id}/download-url")
+def create_export_download_url(export_id: int, request: Request, stream: bool = False) -> dict:
+    """异步导出下载鉴权对接：API Key（X-API-Key / Bearer）鉴权并校验属主后签发一次性下载 URL。"""
+    api_key = (request.headers.get("x-api-key") or "").strip()
+    if not api_key:
+        auth = (request.headers.get("authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            api_key = auth[7:].strip()
+    return ok_response(_service().create_export_download_url(api_key, export_id, stream=stream))
 
 
 @router.api_route("/api/{endpoint_key}", methods=["GET", "POST"])

@@ -32,3 +32,4 @@ pymssql>=2.2,<3.0
 oracledb>=2.0,<3.0
 kafka-python>=2.0,<4.0
 # 达梦（DM8）使用官方 dmPython 驱动（非 PyPI 公开包，按客户环境单独安装）
+pyarrow>=15,<30

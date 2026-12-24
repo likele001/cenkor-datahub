@@ -144,7 +144,7 @@ for f in scripts/guard.sh scripts/check-migration-graph.py scripts/smoke.py scri
          scripts/smoke_m3.py scripts/ws_probe.py scripts/create_admin.py scripts/init_content.py \
          scripts/onboard_mes_source.py scripts/verify_m1_dbt.py scripts/smoke_cache_l2.py \
          scripts/smoke_tenant_quota.py scripts/seed_ai_models.py scripts/smoke_ai_models.py \
-         scripts/smoke_ai.py scripts/smoke_events.py; do
+         scripts/smoke_ai.py scripts/smoke_events.py scripts/smoke_exports.py; do
   [[ -s "$f" ]] && ok "$f" || bad "缺少 $f"
 done
 if python3 -c 'import ast,sys
@@ -152,7 +152,7 @@ for p in sys.argv[1:]:
     ast.parse(open(p, encoding="utf-8").read(), filename=p)' \
   scripts/init_content.py scripts/onboard_mes_source.py scripts/verify_m1_dbt.py \
   scripts/smoke_cache_l2.py scripts/smoke_tenant_quota.py scripts/seed_ai_models.py scripts/smoke_ai_models.py \
-  scripts/smoke_ai.py scripts/smoke_events.py 2>/dev/null; then
+  scripts/smoke_ai.py scripts/smoke_events.py scripts/smoke_exports.py 2>/dev/null; then
   ok "初始化/接入/验收 Python 脚本语法可编译"
 else
   bad "初始化/接入/验收 Python 脚本语法编译失败"

@@ -352,3 +352,13 @@ bash scripts/make_release.sh --check    # 仅做交付物静态校验，不打�
 - 配置项（`backend/.env` 或 `deploy/shared/.env`）：`EVENT_WORKER_POLL_SECONDS`（默认 `1.0`，最小 0.3）、`EVENT_DISPATCH_BATCH`（默认 `20`）。
 - **重启纪律**：修改 `app/services/event_delivery.py`、`event_bus.py` 或 `worker/main.py` 后必须 `sudo systemctl restart datahub-worker datahub-scheduler`；API（宝塔托管）改动只能 `kill` 8610 端口进程等宝塔自愈（健康判据 `/api/v1/health/deep` 200，等待窗口 ≥180s），严禁手工 `nohup`/`setsid` 拉起或改交 systemd。
 - 排查：投递卡在 `delivering` 超过 120s 会被自动回收重投；全部重试失败进入 `failed`，可在「事件订阅 → 投递日志」或调用 `/api/v1/events/deliveries/{id}/replay` 重放。
+
+### 异步导出泵（P1-4）
+
+- 导出执行由 `datahub-worker` 进程内守护线程 `export-job-pump` 完成（DB 行认领，无独立新 systemd 单元）；每分钟执行一次 `recover_stale_exports()` 与 `cleanup_expired_exports()`。
+- 依赖：Parquet 导出需 `pyarrow`（已列入 `backend/requirements.txt`：`pyarrow>=15,<30`），XLSX 需 `openpyxl`。
+- 落盘：MinIO `datahub-lake/exports/`，桶由 `ensure_lake_bucket()` 自动确保；下载优先核销一次性令牌后 302 跳转 MinIO 预签名 URL，避免大文件穿透 API 进程。
+- 配置项（`backend/.env` 或 `deploy/shared/.env`）：`EXPORT_POLL_SECONDS`（默认 2.0）、`EXPORT_BATCH_ROWS`（5000）、`EXPORT_MAX_ROWS`（1000000）、`EXPORT_RETENTION_HOURS`（24）、`EXPORT_TOKEN_TTL_SECONDS`（300）、`EXPORT_PRESIGN_TTL_SECONDS`（300）、`EXPORT_MAX_ACTIVE_PER_USER`（5）、`EXPORT_STALE_MINUTES`（30）、`EXPORT_QUERY_TIMEOUT_SECONDS`（300）。
+- 迁移：`20261225_1000_exports`（依赖 `20261225_0900_events`），创建 `export_job` 与权限点 `datahub:export:read/write` 并授权 `admin` 角色。
+- **重启纪律**：修改 `app/services/export_runner.py`、`export_service.py` 或 `worker/main.py` 后须 `sudo systemctl restart datahub-worker datahub-scheduler`；API（宝塔托管）改动只能 `kill` 8610 端口进程等宝塔自愈（`/api/v1/health/deep` 200，等待窗口 ≥180s），严禁手工 `nohup`/`setsid` 拉起或改交 systemd。
+- 排查：导出任务 `error_message` 记录失败原因；`/api/v1/exports/{id}` 查看 `attempts`/`started_at`/`finished_at`；`journalctl -u datahub-worker | grep '\[export\]'` 查看泵日志。

@@ -11,6 +11,7 @@ from app.models.ai_model import (  # noqa: F401
 )
 from app.models.notify import NotifyChannel  # noqa: F401
 from app.models.event import EventCatalog, EventDelivery, EventSubscription  # noqa: F401
+from app.models.export import ExportJob  # noqa: F401
 from app.models.sync import (  # noqa: F401
     DataConnection,
     DataSource,

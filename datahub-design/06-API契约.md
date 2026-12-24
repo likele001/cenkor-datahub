@@ -484,3 +484,21 @@ API Key 校验：`key_prefix` 查 `app_api_key` → `sha256(完整 key)` 比对 
 **重试与状态机**：`pending`/`retrying` → `delivering` → `succeeded` / `failed`（或 `canceled`）。`max_retries` 默认 3（总尝试次数 `1 + max_retries`），第 n 次失败后等待 `retry_base_seconds * 2^(n-1)` 秒（默认 2/4/8s）。HTTP 2xx 视为成功，其余状态码或超时/网络异常均触发重试。
 
 **错误码**：`INVALID_WEBHOOK_URL`（非 http/https 或内嵌账密 URL，422）、`INVALID_EVENT_TYPE`（未登记或已停用事件类型，422）、`INVALID_HEADER`（非法头或覆盖保留头，422）、`CONFLICT`（订阅 `key` 重复，409）、`SUBSCRIPTION_DELETED` / `SUBSCRIPTION_DISABLED`（重放时原订阅不存在或已停用，422）、`NOT_FOUND`（404）。
+
+## 异步导出与大数据下载（P1-4）
+
+权限：`datahub:export:read`（查询/签发下载链接）、`datahub:export:write`（创建/重试）；下载令牌兑换仅需登录且校验属主。统一返回壳 `{code:0, data:...}`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/exports` | 创建导出任务：`{target_type: metric\|dataset, target_key, format: csv\|xlsx(excel)\|parquet, dimensions?, filters?, time_range?, granularity?, order_by?, version?, limit?}`；创建时校验资源 ACL 与口径，默认 `limit=min(200000, EXPORT_MAX_ROWS)` |
+| GET | `/api/v1/exports` | 本人任务列表，支持 `status/page/page_size` |
+| GET | `/api/v1/exports/{job_id}` | 本人任务详情（含 `status`、`row_count`、`file_size`、`file_sha256`、`object_key`、`columns`、`masks_applied`、`error_message`） |
+| POST | `/api/v1/exports/{job_id}/download-url` | 为 `succeeded` 且未过保留期的本人任务签发一次性令牌，返回 `{url, stream_url, expires_at, expires_in, one_time:true, ...}` |
+| GET | `/api/v1/exports/download/{token}` | 核销一次性令牌后 302 跳转 MinIO 预签名 URL；`?stream=1` 直接流式返回文件内容（含 `Content-Disposition`） |
+| POST | `/api/v1/exports/{job_id}/retry` | 重排 `failed`/`expired` 任务 |
+| POST | `/api/v1/data-service/exports/{export_id}/download-url` | API Key（`X-API-Key` 或 `Bearer`）鉴权，按 Key 属主签发上述一次性下载链接；`?stream=1` 返回流式链接 |
+
+**状态机**：`pending` → `running` → `succeeded` / `failed`；`succeeded` 到期后由 worker 清理对象转 `expired`。每用户排队/执行中任务上限 `EXPORT_MAX_ACTIVE_PER_USER`（默认 5）。
+
+**错误码**：`EXPORT_FORMAT_INVALID`（422）、`EXPORT_TARGET_INVALID`（422）、`EXPORT_LIMIT_INVALID`（422）、`EXPORT_BUSY`（429）、`EXPORT_NOT_READY`（422）、`EXPORT_RETRY_STATE`（422）、`EXPORT_FORBIDDEN`（403）、`EXPORT_LINK_USED`（410）、`EXPORT_LINK_EXPIRED`（410）、`EXPORT_FILE_EXPIRED`（410）、`EXPORT_FILE_GONE`（410）、`EXPORT_OWNER_DISABLED`（403）、`EXPORT_QUERY_INVALID`（422）、`SCOPE_DIMENSION_MISSING`（403）、`NOT_FOUND`（404）。

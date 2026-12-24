@@ -146,6 +146,31 @@ def main() -> int:
 
     pump_thread = threading.Thread(target=_event_pump, name="event-delivery-pump", daemon=True)
     pump_thread.start()
+
+    def _export_pump() -> None:
+        from app.services import export_runner
+
+        interval = max(0.5, float(getattr(settings, "EXPORT_POLL_SECONDS", 2.0) or 2.0))
+        logger.info("[worker] 异步导出泵启动 interval=%.1fs batch_rows=%d", interval, getattr(settings, "EXPORT_BATCH_ROWS", 5000))
+        last_housekeep = 0.0
+        while running:
+            try:
+                now_ts = time.time()
+                if now_ts - last_housekeep >= 60.0:
+                    export_runner.recover_stale_exports()
+                    export_runner.cleanup_expired_exports()
+                    last_housekeep = now_ts
+                jid = export_runner.claim_next_export()
+                if jid is not None:
+                    export_runner.execute_export_job(jid)
+                else:
+                    time.sleep(interval)
+            except Exception as exc:  # noqa: BLE001 - 导出泵异常不退出
+                logger.warning("[worker] 异步导出泵异常: %s", str(exc)[:200])
+                time.sleep(interval)
+
+    export_thread = threading.Thread(target=_export_pump, name="export-job-pump", daemon=True)
+    export_thread.start()
     try:
         while running:
             now = datetime.now(_TZ)

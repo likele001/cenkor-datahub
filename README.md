@@ -252,3 +252,15 @@ AI 问数支持 `rule`（默认离线规则）与 `llm`（受控 QueryIR JSON，
 - **异步可靠投递**：业务提交后仅写 outbox 表 `event_delivery`（不阻塞请求），由 `datahub-worker` 内投递泵异步执行；失败按 `retry_base_seconds * 2^(n-1)` 指数退避重试（默认基数 2s，重试 3 次即 2s/4s/8s），耗尽进入 `failed`；`POST /api/v1/events/deliveries/{id}/replay` 生成新投递行重放且不篡改原日志；进程崩溃后 `delivering` 超 120s 自动回收重投。
 - **管理界面**：「事件订阅」页（`/events`，由 `ai-query` 插件前端注册，权限 `datahub:event:read`）。
 - **验收**：`python scripts/smoke_events.py --user smoke_admin --password ...`（20 项判据，含真实发布指标触发、HMAC 验签、2/4/8s 退避、重放与密钥轮换）。
+
+## 异步导出与大数据下载（P1-4）
+
+基于 `export_job` 表提供大数据集异步导出，指标查询不再受同步 HTTP 响应体限制：
+
+- **格式与落盘**：支持 `csv` / `xlsx`（`excel` 别名）/ `parquet`，由 `datahub-worker` 内守护线程 `export-job-pump` 分批（默认 5000 行/页）执行，结果写 MinIO `datahub-lake/exports/YYYY/MM/DD/<job_no>.<fmt>`，记录文件大小与 SHA256。
+- **权限继承**：创建时即校验 `check_resource` 与口径编译；后台按导出属主快照重建权限上下文，完整继承行级维度范围 `user_dimension_scope` 与列级脱敏 `column_mask_rule`（与在线 `query_metric` 逐行一致）。
+- **一次性下载**：`POST /api/v1/exports/{id}/download-url` 签发一次性令牌（默认 300s，仅存 SHA256），`GET /api/v1/exports/download/{token}` 核销后 302 跳转 MinIO 预签名地址；`?stream=1` 由 API 流式直出。严格属主隔离：他人任务详情/签发/兑换均返回 403 `EXPORT_FORBIDDEN`，且不消耗属主令牌。
+- **API Key 对接**：`POST /api/v1/data-service/exports/{export_id}/download-url` 支持 `X-API-Key` / `Bearer`，按 Key 属主签发下载链接。
+- **生命周期**：文件保留 `EXPORT_RETENTION_HOURS`（默认 24h），到期由 worker 清理 MinIO 对象并置 `status=expired`；`failed`/`expired` 任务可 `POST /api/v1/exports/{id}/retry` 重排；卡在 `running` 超 `EXPORT_STALE_MINUTES` 自动回收。
+- **管理界面**：「异步导出」页（`/exports`，由 `data-service` 插件前端注册，权限 `datahub:export:read` / `datahub:export:write`）。
+- **验收**：`python scripts/smoke_exports.py --user smoke_admin --password ...`（32 项判据，含 20 万行 CSV 与在线查询 20 万行逐行比对、XLSX/Parquet、越权 403、脱敏、API Key 与过期清理）。
