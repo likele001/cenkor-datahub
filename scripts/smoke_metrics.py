@@ -8,9 +8,51 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
+
+
+def _purge_smoke_metrics() -> int:
+    """直接清理上次遗留的测试指标（metric-engine 未提供 DELETE 路由，原 API 调用无效）。
+
+    只清理 pack_key 为空的脚本自建指标，绝不触碰官方指标包内指标。
+    """
+    backend_dir = str(Path(__file__).resolve().parents[1] / "backend")
+    if backend_dir not in sys.path:
+        sys.path.insert(0, backend_dir)
+    from sqlalchemy import bindparam, text
+
+    from app.db import SessionLocal
+
+    db = SessionLocal()
+    try:
+        keys = ("order_fulfill_rate", "output_qty_derived", "bad_derived", "bad_metric")
+        rows = db.execute(
+            text("SELECT id FROM metric WHERE key IN :keys AND COALESCE(pack_key, '') = ''").bindparams(
+                bindparam("keys", expanding=True)
+            ),
+            {"keys": list(keys)},
+        ).fetchall()
+        ids = [int(r[0]) for r in rows]
+        if not ids:
+            return 0
+        id_csv = ",".join(str(i) for i in ids)
+        db.execute(text(f"UPDATE metric SET current_version_id = NULL WHERE id IN ({id_csv})"))
+        if db.execute(text("SELECT to_regclass('dataset_version_pin') IS NOT NULL")).scalar():
+            db.execute(text(f"DELETE FROM dataset_version_pin WHERE metric_id IN ({id_csv})"))
+        db.execute(text(f"DELETE FROM metric_dimension WHERE metric_id IN ({id_csv})"))
+        db.execute(text(f"DELETE FROM metric_version WHERE metric_id IN ({id_csv})"))
+        db.execute(text(f"DELETE FROM metric WHERE id IN ({id_csv})"))
+        db.commit()
+        return len(ids)
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 RATIO_V1 = """
 schema_version: 1
@@ -123,9 +165,10 @@ def main() -> int:
         return 1
     c.token = resp["data"]["access_token"]
 
-    # 清理历史测试指标（如有则忽略）
-    for key in ("order_fulfill_rate", "output_qty_derived", "bad_derived", "bad_metric"):
-        c.call("DELETE", f"/api/v1/metrics/{key}")
+    # 清理历史测试指标（直连 DB 清理 pack_key 为空的自建指标，保证可重入）
+    purged = _purge_smoke_metrics()
+    if purged:
+        print(f"INFO 已清理上次遗留测试指标 {purged} 个")
 
     status, resp = c.call("GET", "/api/v1/metrics?page=1&page_size=50")
     keys = [item["key"] for item in resp.get("data", {}).get("items", [])]
@@ -175,7 +218,12 @@ def main() -> int:
     )
 
     # 4) 查询 + 缓存命中
-    qbody = {"dimensions": ["date"], "time_range": {"start": "2026-12-18", "end": "2026-12-22"}, "limit": 10}
+    # limit 取运行期随机值（< QUERY_MAX_ROWS）：避免命中 API 进程内 300s TTL 的旧同名 v1 缓存
+    qbody = {
+        "dimensions": ["date"],
+        "time_range": {"start": "2026-12-18", "end": "2026-12-22"},
+        "limit": random.randint(11, 4999),
+    }
     status, resp = c.call("POST", "/api/v1/metrics/order_fulfill_rate/query", qbody)
     q1 = resp.get("data") or {}
     status2, resp2 = c.call("POST", "/api/v1/metrics/order_fulfill_rate/query", qbody)
