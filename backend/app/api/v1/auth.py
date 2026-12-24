@@ -1,6 +1,7 @@
 """认证：登录 / 登出 / 当前用户 / 改密（契约见 06 篇第 3 节）。"""
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -41,6 +42,42 @@ class LoginIn(BaseModel):
 class PasswordIn(BaseModel):
     old_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=1, max_length=128)
+
+
+class ProfileIn(BaseModel):
+    display_name: str = Field(default="", max_length=64)
+    email: str = Field(default="", max_length=128)
+    phone: str = Field(default="", max_length=32)
+
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_PHONE_RE = re.compile(r"^[0-9+\-\s()]{3,32}$")
+
+
+def _profile_payload(user: CurrentUser, db: Session) -> dict:
+    """当前登录用户的资料视图（含联系方式，不含密码等敏感字段）。"""
+    row = db.get(AppUser, user.id)
+    scopes: dict[str, list[str]] = {}
+    try:
+        from sqlalchemy import text
+
+        rows = db.execute(
+            text("SELECT dimension_key, allowed_values FROM user_dimension_scope WHERE user_id = :uid"),
+            {"uid": user.id},
+        ).all()
+        for dim, values in rows:
+            scopes[str(dim)] = [str(v) for v in (values or [])]
+    except Exception:  # noqa: BLE001 - 未启用 governance 时表不存在
+        scopes = {}
+    return {
+        "username": user.username,
+        "display_name": row.display_name if row is not None else user.display_name,
+        "email": row.email if row is not None else "",
+        "phone": row.phone if row is not None else "",
+        "roles": user.roles,
+        "permissions": sorted(user.permissions),
+        "scopes": scopes,
+    }
 
 
 @router.post("/login")
@@ -198,32 +235,59 @@ def logout(request: Request, user: CurrentUser = Depends(get_current_user), db: 
 
 @router.get("/me")
 def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    scopes: dict[str, list[str]] = {}
-    try:
-        from sqlalchemy import text
+    return ok(_profile_payload(user, db))
 
-        rows = db.execute(
-            text("SELECT dimension_key, allowed_values FROM user_dimension_scope WHERE user_id = :uid"),
-            {"uid": user.id},
-        ).all()
-        for dim, values in rows:
-            scopes[str(dim)] = [str(v) for v in (values or [])]
-    except Exception:  # noqa: BLE001 - 未启用 governance 时表不存在
-        scopes = {}
-    return ok(
-        {
-            "username": user.username,
-            "display_name": user.display_name,
-            "roles": user.roles,
-            "permissions": sorted(user.permissions),
-            "scopes": scopes,
-        }
+
+@router.put("/profile")
+def update_profile(
+    body: ProfileIn,
+    request: Request,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """当前登录用户修改自己的账号资料（显示名 / 邮箱 / 手机号）。"""
+    row = db.get(AppUser, user.id)
+    if row is None:
+        raise ApiError(401, "UNAUTHORIZED", "账号不存在")
+    display_name = body.display_name.strip()
+    email = body.email.strip()
+    phone = body.phone.strip()
+    if email and not _EMAIL_RE.match(email):
+        raise ApiError(
+            422,
+            "VALIDATION_FAILED",
+            "邮箱格式不正确",
+            {"errors": [{"field": "email", "message": "邮箱格式不正确"}]},
+        )
+    if phone and not _PHONE_RE.match(phone):
+        raise ApiError(
+            422,
+            "VALIDATION_FAILED",
+            "手机号格式不正确",
+            {"errors": [{"field": "phone", "message": "手机号格式不正确"}]},
+        )
+    row.display_name = display_name
+    row.email = email
+    row.phone = phone
+    row.updated_at = datetime.now(timezone.utc)
+    write_audit(
+        db,
+        "auth.profile_updated",
+        request=request,
+        actor_id=user.id,
+        actor_name=user.username,
+        target_type="user",
+        target_key=user.username,
+        detail={"display_name": display_name, "email": email, "phone": phone},
     )
+    db.commit()
+    return ok(_profile_payload(user, db))
 
 
 @router.post("/password")
 def change_password(
     body: PasswordIn,
+    request: Request,
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -247,5 +311,15 @@ def change_password(
         )
     row.password_hash = hash_password(body.new_password)
     row.updated_at = datetime.now(timezone.utc)
+    write_audit(
+        db,
+        "auth.password_changed",
+        request=request,
+        actor_id=user.id,
+        actor_name=user.username,
+        target_type="user",
+        target_key=user.username,
+        detail={},
+    )
     db.commit()
     return ok(None)

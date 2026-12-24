@@ -46,6 +46,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '用户与角色', permission: 'datahub:admin' }
       },
       {
+        path: 'account',
+        name: 'account',
+        component: () => import('@/pages/AccountPage.vue'),
+        meta: { title: '账号设置' }
+      },
+      {
         path: 'about',
         name: 'about',
         component: () => import('@/pages/AboutPage.vue'),

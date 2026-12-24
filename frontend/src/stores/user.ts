@@ -23,6 +23,10 @@ export const useUserStore = defineStore('user', () => {
     else localStorage.removeItem(TOKEN_KEY)
   }
 
+  function applyProfile(value: Profile): void {
+    profile.value = value
+  }
+
   async function login(username: string, password: string): Promise<void> {
     loading.value = true
     try {
@@ -54,5 +58,5 @@ export const useUserStore = defineStore('user', () => {
     profile.value = null
   }
 
-  return { token, profile, loading, isLoggedIn, displayName, has, login, fetchProfile, logout, clear }
+  return { token, profile, loading, isLoggedIn, displayName, has, login, fetchProfile, applyProfile, logout, clear }
 })

@@ -72,6 +72,7 @@ async function onLogout(): Promise<void> {
         <div class="topbar-right">
           <span v-for="role in user.profile?.roles ?? []" :key="role" class="badge">{{ role }}</span>
           <span class="muted">{{ user.profile?.username }}</span>
+          <button class="btn ghost" type="button" @click="router.push({ name: 'account' })">账号设置</button>
           <button class="btn ghost" type="button" @click="onLogout">退出</button>
         </div>
       </header>

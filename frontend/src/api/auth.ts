@@ -3,9 +3,17 @@ import { http } from '@/api/http'
 export interface Profile {
   username: string
   display_name: string
+  email: string
+  phone: string
   roles: string[]
   permissions: string[]
   scopes: Record<string, string[]>
+}
+
+export interface ProfileUpdate {
+  display_name: string
+  email: string
+  phone: string
 }
 
 export interface LoginResult {
@@ -32,4 +40,8 @@ export function changePassword(oldPassword: string, newPassword: string): Promis
     old_password: oldPassword,
     new_password: newPassword
   })
+}
+
+export function updateProfile(payload: ProfileUpdate): Promise<Profile> {
+  return http.put<Profile>('/auth/profile', payload)
 }
