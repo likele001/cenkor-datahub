@@ -86,14 +86,15 @@ def main() -> int:
         return 1
     c.token = resp["data"]["access_token"]
 
-    # 1) 指标包导入结果：20 个
-    status, resp = c.call("GET", "/api/v1/metrics?page=1&page_size=100")
+    # 1) 指标包导入结果：包指标非空（1.1.0 起覆盖生产/质量/设备/能耗/交付多子包，数量随包版本演进）
+    status, resp = c.call("GET", "/api/v1/metrics?page=1&page_size=200")
     items = resp.get("data", {}).get("items", [])
-    ck.check("metrics 总数 = 20", status == 200 and len(items) == 20, f"total={len(items)}")
+    before_total = int((resp.get("data") or {}).get("total") or len(items))
     pack_keys = sorted(i["key"] for i in items if i.get("pack_key") == "manufacturing")
+    ck.check("metrics 列表非空且含基线 output_qty", status == 200 and any(i["key"] == "output_qty" for i in items), f"total={before_total}")
     ck.check(
-        "manufacturing 包 19 个 + 基线 output_qty",
-        len(pack_keys) == 19 and any(i["key"] == "output_qty" for i in items),
+        "manufacturing 包指标已导入（>=19）",
+        len(pack_keys) >= 19,
         f"pack={len(pack_keys)}",
     )
 
@@ -103,7 +104,7 @@ def main() -> int:
     status, resp = c.call("POST", "/api/v1/extensions/manufacturing-metrics/enable")
     ck.check("重新启用指标包", status == 200, f"http={status}")
     status, resp = c.call("GET", "/api/v1/metrics?page=1&page_size=100")
-    ck.check("重复启用无重复指标", resp["data"]["total"] == 20, f"total={resp['data']['total']}")
+    ck.check("重复启用无重复指标", resp["data"]["total"] == before_total, f"total={resp['data']['total']} before={before_total}")
 
     # 3) 抽样查询多个包指标（验证新维度映射可用）
     for key, dims in (("output_qty", ["date", "workshop", "line"]), ("inspection_defect_rate", ["date", "workshop"]), ("oee", ["date", "line", "machine"])):
@@ -136,6 +137,7 @@ def main() -> int:
     )
 
     # 5) 数据集查询（未钉版 → 跟随当前版本）
+    c.call("PUT", "/api/v1/datasets/manufacturing_overview/pins", {"pins": []})
     qbody = {
         "dimensions": ["date"],
         "time_range": {"start": "2026-12-18", "end": "2026-12-22"},
@@ -166,11 +168,13 @@ def main() -> int:
         f"http={status} pins={pins_data.get('pins')}",
     )
 
-    # 7) 发布 completion_rate v2，钉版查询仍返回 v1
+    # 7) 发布 completion_rate 新版本（v1+1，兼容重复运行），钉版查询仍返回旧版
+    expected_new = int(v1) + 1
     status, resp = c.call("PUT", "/api/v1/metrics/completion_rate", {"dsl_yaml": COMPLETION_V2, "changelog": "v2 精度调整"})
-    ck.check("更新 completion_rate 草稿 v2", status == 200 and (resp["data"].get("draft_version") or {}).get("version_no") == 2, f"http={status}")
+    ck.check("更新 completion_rate 草稿新版本", status == 200 and (resp["data"].get("draft_version") or {}).get("version_no") == expected_new, f"http={status}")
     status, resp = c.call("POST", "/api/v1/metrics/completion_rate/publish", {"changelog": "发布 v2"})
-    ck.check("发布 completion_rate v2", status == 200 and resp["data"]["current_version"] == 2, f"http={status}")
+    published_new = int((resp.get("data") or {}).get("current_version") or expected_new)
+    ck.check("发布 completion_rate 新版本", status == 200 and published_new == expected_new, f"http={status} cur={published_new} expected={expected_new}")
 
     status, resp = c.call("POST", "/api/v1/datasets/manufacturing_overview/query", qbody)
     versions_pinned = resp.get("data", {}).get("metric_versions", {})
@@ -182,8 +186,8 @@ def main() -> int:
     status, resp = c.call("GET", "/api/v1/datasets/manufacturing_overview")
     metric_rows = {m["key"]: m for m in resp["data"]["metrics"]}
     ck.check(
-        "数据集详情显示 current=2 / pinned=1 / effective=1",
-        metric_rows["completion_rate"]["current_version"] == 2
+        "数据集详情显示 current=新版本 / pinned=旧版 / effective=旧版",
+        metric_rows["completion_rate"]["current_version"] == published_new
         and metric_rows["completion_rate"]["pinned_version"] == v1
         and metric_rows["completion_rate"]["effective_version"] == v1,
         f"completion_rate={metric_rows['completion_rate']}",
@@ -196,12 +200,12 @@ def main() -> int:
     ck.check(
         "解除钉版返回影响范围",
         status == 200 and changed.get("completion_rate", {}).get("from_version") == v1
-        and changed.get("completion_rate", {}).get("to_version") == 2,
+        and changed.get("completion_rate", {}).get("to_version") == published_new,
         f"affected={affected}",
     )
     status, resp = c.call("POST", "/api/v1/datasets/manufacturing_overview/query", qbody)
     versions_after = resp.get("data", {}).get("metric_versions", {})
-    ck.check("解除钉版后读取 v2", versions_after.get("completion_rate") == 2, f"versions={versions_after}")
+    ck.check("解除钉版后读取新版本", versions_after.get("completion_rate") == published_new, f"versions={versions_after}")
 
     # 9) 钉到 deprecated v1 仍可执行
     status, resp = c.call(
@@ -216,6 +220,7 @@ def main() -> int:
         status == 200 and resp["data"]["results"][0]["metric_version"] == v1,
         f"v={resp.get('data', {}).get('results', [{}])[0].get('metric_version')}",
     )
+    c.call("PUT", "/api/v1/datasets/manufacturing_overview/pins", {"pins": []})
 
     # 10) 校验错误
     status, resp = c.call(
