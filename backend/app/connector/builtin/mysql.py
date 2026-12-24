@@ -24,6 +24,8 @@ def _quote_ident(name: str) -> str:
 
 def _cursor_str(value: Any) -> str:
     if isinstance(value, datetime):
+        if value.microsecond:
+            return value.strftime("%Y-%m-%d %H:%M:%S.%f")
         return value.strftime("%Y-%m-%d %H:%M:%S")
     if isinstance(value, date):
         return value.isoformat()
@@ -193,17 +195,32 @@ class MySQLConnector(BaseConnector):
         if cursor_key not in col_names:
             raise ConnectorError("E_CONFIG_INVALID", f"游标字段不存在: {cursor_key}")
         last_value = cursor.get("cursor_value") or ""
+        meta = cursor.get("meta_json") or {}
+        # 同秒批量写入时，仅用 updated_at > last 会丢掉跨批同时间戳的行；
+        # 有 id 主键且游标非 id 时，采用 (cursor_key, id) 复合键严格推进，last_id 存 meta_json。
+        has_id_tiebreak = "id" in col_names and cursor_key != "id"
+        last_id = meta.get("last_id") if has_id_tiebreak else None
         q_table = _quote_ident(table)
         q_key = _quote_ident(cursor_key)
+        q_id = _quote_ident("id") if has_id_tiebreak else ""
+        order_sql = (
+            f"ORDER BY {q_key} ASC, {q_id} ASC" if has_id_tiebreak else f"ORDER BY {q_key} ASC"
+        )
         conn = self._connect(cursorclass=DictCursor)
         try:
             with conn.cursor() as cur:
                 while True:
                     if last_value == "":
-                        cur.execute(f"SELECT * FROM {q_table} ORDER BY {q_key} ASC LIMIT %s", (size,))
+                        cur.execute(f"SELECT * FROM {q_table} {order_sql} LIMIT %s", (size,))
+                    elif has_id_tiebreak and last_id is not None:
+                        cur.execute(
+                            f"SELECT * FROM {q_table} WHERE ({q_key} > %s OR ({q_key} = %s AND {q_id} > %s)) "
+                            f"{order_sql} LIMIT %s",
+                            (last_value, last_value, int(last_id), size),
+                        )
                     else:
                         cur.execute(
-                            f"SELECT * FROM {q_table} WHERE {q_key} > %s ORDER BY {q_key} ASC LIMIT %s",
+                            f"SELECT * FROM {q_table} WHERE {q_key} > %s {order_sql} LIMIT %s",
                             (last_value, size),
                         )
                     rows = cur.fetchall()
@@ -211,8 +228,16 @@ class MySQLConnector(BaseConnector):
                         break
                     norm = [{k: normalize_value(v) for k, v in r.items()} for r in rows]
                     last_value = _cursor_str(rows[-1][cursor_key])
+                    next_last_id = None
+                    if has_id_tiebreak and rows[-1].get("id") is not None:
+                        next_last_id = int(rows[-1]["id"])
+                    last_id = next_last_id
                     yield ExtractBatch(
-                        table=table, columns=columns, rows=norm, cursor_value=last_value
+                        table=table,
+                        columns=columns,
+                        rows=norm,
+                        cursor_value=last_value,
+                        meta={"last_id": next_last_id},
                     )
                     if len(rows) < size:
                         break

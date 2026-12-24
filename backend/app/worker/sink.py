@@ -40,6 +40,63 @@ def _lit(value: str) -> str:
     return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def _unwrap_ch_type(ch_type: str) -> str:
+    t = (ch_type or "").strip()
+    for _ in range(4):
+        low = t.lower()
+        if low.startswith("nullable(") and t.endswith(")"):
+            t = t[9:-1].strip()
+        elif low.startswith("lowcardinality(") and t.endswith(")"):
+            t = t[15:-1].strip()
+        else:
+            break
+    return t
+
+
+def base_ch_type(ch_type: str) -> str:
+    """归一化 ClickHouse 类型用于漂移比较：剥 Nullable/LowCardinality，String/FixedString/Decimal 归族。
+
+    MySQL varchar(n) / char / text / enum 都映射为 String，Nullable 差异也不视为类型冲突。
+    """
+    t = _unwrap_ch_type(ch_type)
+    base = t.split("(", 1)[0].strip().lower()
+    if base in ("string", "fixedstring"):
+        return "String"
+    if base in ("decimal", "decimal32", "decimal64", "decimal128", "decimal256"):
+        return "Decimal"
+    if base in ("int8", "int16", "int32", "int64", "int128"):
+        return "Int"
+    return t
+
+
+def ch_types_compatible(existing_type: str, target_type: str) -> bool:
+    return base_ch_type(existing_type) == base_ch_type(target_type)
+
+
+def analyze_schema_drift(
+    existing_types: dict[str, str], columns: list[ColumnSpec]
+) -> dict[str, Any]:
+    """对比 ODS 现有列与源端列：added=需追加列，extra=ODS 多余列（宽容忽略），incompatible=不可写冲突。"""
+    expected_set = {c.name for c in columns}
+    existing_set = set(existing_types)
+    added = [c.name for c in columns if c.name not in existing_set]
+    extra = sorted(n for n in existing_set - expected_set if not n.startswith("_"))
+    incompatible = [
+        {"column": c.name, "existing": existing_types[c.name], "target": c.target_type}
+        for c in columns
+        if c.name in existing_types
+        and not ch_types_compatible(existing_types[c.name], c.target_type)
+    ]
+    return {"added": added, "extra": extra, "incompatible": incompatible}
+
+
+def _column_def(name: str, target_type: str, nullable: bool) -> str:
+    t = target_type if target_type.startswith("Nullable(") else (
+        f"Nullable({target_type})" if nullable else target_type
+    )
+    return f"{_q(name)} {t}"
+
+
 class OdsSink:
     """ODS 表写入器；每次任务结束由引擎调用 close()。"""
 
@@ -80,7 +137,7 @@ class OdsSink:
             if not db_exists:
                 self.client.command(f"CREATE DATABASE IF NOT EXISTS {qdb}")
             rows = self.client.query(
-                "SELECT name FROM system.columns WHERE database = {db:String} AND table = {tbl:String}",
+                "SELECT name, type FROM system.columns WHERE database = {db:String} AND table = {tbl:String}",
                 parameters={"db": db, "tbl": table},
             ).result_rows
         except ConnectorError:
@@ -92,15 +149,33 @@ class OdsSink:
         for name in expected:
             _q(name)
         if rows:
-            existing = {r[0] for r in rows}
-            missing = sorted(set(expected) - existing)
-            extra = sorted(existing - set(expected))
-            if missing or extra:
+            existing_types = {r[0]: r[1] for r in rows if not str(r[0]).startswith("_")}
+            report = analyze_schema_drift(existing_types, columns)
+            if report["incompatible"]:
                 raise ConnectorError(
                     "E_SCHEMA_DRIFT",
-                    f"ODS 表 {db}.{table} 结构与源不一致: missing={missing} extra={extra}",
+                    f"ODS 表 {db}.{table} 存在不兼容列类型变更"
+                    f"（varchar/text 等字符串族与 Nullable 差异已宽容归一）: {report['incompatible']}",
                 )
-            return
+            for c in columns:
+                if c.name in report["added"]:
+                    try:
+                        self.client.command(
+                            f"ALTER TABLE {qdb}.{qtbl} ADD COLUMN IF NOT EXISTS "
+                            + _column_def(c.name, c.target_type, c.nullable)
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        raise ConnectorError(
+                            "E_SINK_WRITE_FAILED",
+                            f"ODS 表 {db}.{table} 追加列 {c.name} 失败: {exc}",
+                            retryable=True,
+                        ) from exc
+            if report["added"] or report["extra"]:
+                logger.warning(
+                    "[sink] ODS 表 %s.%s 结构漂移已兼容处理 added=%s extra(忽略)=%s",
+                    db, table, report["added"], report["extra"],
+                )
+            return {"created": False, **report}
 
         defs: list[str] = []
         for c in columns:
@@ -153,6 +228,7 @@ class OdsSink:
             self.client.command(ddl)
         except Exception as exc:  # noqa: BLE001
             raise ConnectorError("E_SINK_WRITE_FAILED", f"创建 ODS 表失败: {exc}", retryable=True) from exc
+        return {"created": True, "added": [], "extra": [], "incompatible": []}
 
     def insert_batch(
         self,
