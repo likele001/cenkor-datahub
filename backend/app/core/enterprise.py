@@ -69,3 +69,20 @@ def after_publish(user: Any, resource_type: str, key: str) -> None:
 def mfa_challenge(user: Any) -> dict[str, Any] | None:
     result = call("auth.mfa_challenge", user)
     return result if isinstance(result, dict) else None
+
+
+def check_quota(user: Any, resource_type: str, amount: int = 1) -> None:
+    """资源创建配额门禁（未启用 enterprise 扩展时为 no-op）。"""
+    call("quota.check_create", user, resource_type, amount)
+
+
+def check_query_quota(user: Any) -> None:
+    """月度查询量配额门禁（在指标实际下推 ClickHouse 前调用）。"""
+    call("quota.before_query", user)
+
+
+def filter_lineage(user: Any, result: Any) -> Any:
+    """血缘结果按当前工作空间可见范围过滤。"""
+    if not isinstance(result, dict):
+        return result
+    return call("lineage.filter_result", user, result) or result

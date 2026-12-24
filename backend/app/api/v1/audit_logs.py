@@ -31,6 +31,7 @@ def list_audit_logs(
     target_type: str | None = None,
     target_key: str | None = None,
     actor: str | None = None,
+    workspace: str | None = None,
     from_: str | None = Query(None, alias="from"),
     to: str | None = None,
     page: int = Query(1, ge=1),
@@ -39,6 +40,8 @@ def list_audit_logs(
     db: Session = Depends(get_db),
 ) -> dict:
     query = db.query(AuditLog)
+    if workspace:
+        query = query.filter(AuditLog.detail_json["workspace_code"].astext == workspace)
     if action:
         query = query.filter(AuditLog.action == action)
     if target_type:

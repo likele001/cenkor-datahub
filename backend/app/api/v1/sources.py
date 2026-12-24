@@ -930,6 +930,7 @@ def create_sync_job(
 ) -> dict:
     key = payload.key.strip()
     _validate_key(key, "任务 key")
+    enterprise_hooks.check_quota(admin, "sync_job")
     source = _get_source_or_404(db, payload.source_key)
     conn_name = (payload.connection_name or "default").strip() or "default"
     conn = _get_connection_or_404(db, source, conn_name)

@@ -35,6 +35,15 @@ def write_audit(
         trace_id = getattr(request.state, "trace_id", "") or trace_id
         ip = request.client.host if request.client else ""
         user_agent = (request.headers.get("user-agent") or "")[:255]
+    merged_detail = dict(detail or {})
+    try:
+        from app.core.enterprise import get_workspace_code
+
+        ws_code = (get_workspace_code() or "").strip()
+        if ws_code:
+            merged_detail.setdefault("workspace_code", ws_code)
+    except Exception:  # noqa: BLE001 - 审计上下文注入失败不影响主流程
+        pass
     db.add(
         AuditLog(
             actor_id=actor_id,
@@ -42,7 +51,7 @@ def write_audit(
             action=action,
             target_type=target_type,
             target_key=target_key[:128],
-            detail_json=detail or {},
+            detail_json=merged_detail,
             ip=ip,
             user_agent=user_agent,
             trace_id=trace_id,

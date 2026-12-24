@@ -95,6 +95,7 @@ def list_dashboards(
 
 @router.post("")
 def create_dashboard(payload: DashboardCreateIn, user: CurrentUser = Depends(_WRITE)) -> dict:
+    enterprise_hooks.check_quota(user, "dashboard")
     data = _dashboard_service().create_dashboard(user, payload.model_dump())
     key = data.get("key") if isinstance(data, dict) else None
     if key:

@@ -105,6 +105,7 @@ def list_metrics(
 
 @router.post("")
 def create_metric(payload: MetricWriteIn, user: CurrentUser = Depends(_WRITE)) -> dict:
+    enterprise_hooks.check_quota(user, "metric")
     data = _extension_service().create_metric(user, payload.model_dump())
     key = data.get("key") if isinstance(data, dict) else None
     if key:

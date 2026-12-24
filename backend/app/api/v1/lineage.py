@@ -46,13 +46,18 @@ def get_lineage(
     column: bool = False,
     user: CurrentUser = Depends(_READ),
 ) -> dict:
-    return ok(
-        _governance_service().trace(
-            user,
-            asset_type,
-            asset_key,
-            direction=direction,
-            depth=depth,
-            include_column=column,
-        )
+    # P1-1：跨租户血缘隔离——入口资源归属校验 + 返回节点/边过滤
+    from app.core import enterprise as enterprise_hooks
+
+    resource_type = {"metric": "metric", "dataset": "dataset", "dashboard": "dashboard"}.get(asset_type)
+    if resource_type:
+        enterprise_hooks.check_resource(user, resource_type, asset_key)
+    result = _governance_service().trace(
+        user,
+        asset_type,
+        asset_key,
+        direction=direction,
+        depth=depth,
+        include_column=column,
     )
+    return ok(enterprise_hooks.filter_lineage(user, result))

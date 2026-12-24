@@ -106,6 +106,14 @@ class RetentionIn(BaseModel):
     retention_days: int
 
 
+class QuotaIn(BaseModel):
+    max_sync_jobs: int | None = None
+    max_metrics: int | None = None
+    max_dashboards: int | None = None
+    monthly_query_limit: int | None = None
+    storage_mb_limit: int | None = None
+
+
 @router.get("/workspaces")
 def list_workspaces(user: CurrentUser = Depends(get_current_user)) -> dict:
     return ok(_service().list_workspaces(user))
@@ -155,6 +163,47 @@ def unassign_resource(
     code: str, resource_type: str, resource_key: str, user: CurrentUser = Depends(_ADMIN)
 ) -> dict:
     return ok(_service().unassign_resource(user, code, resource_type, resource_key))
+
+
+@router.get("/workspaces/{code}/quota")
+def get_workspace_quota(code: str, user: CurrentUser = Depends(get_current_user)) -> dict:
+    return ok(_service().get_quota(user, code))
+
+
+@router.put("/workspaces/{code}/quota")
+def put_workspace_quota(
+    code: str, payload: QuotaIn, user: CurrentUser = Depends(_ADMIN)
+) -> dict:
+    return ok(_service().put_quota(user, code, payload.model_dump(exclude_unset=True)))
+
+
+@router.get("/workspaces/{code}/audit-logs")
+def list_workspace_audit_logs(
+    code: str,
+    action: str | None = None,
+    target_type: str | None = None,
+    actor: str | None = None,
+    from_: str | None = Query(None, alias="from"),
+    to: str | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=200),
+    user: CurrentUser = Depends(get_current_user),
+) -> dict:
+    return ok(
+        _service().list_workspace_audit(
+            user,
+            code,
+            {
+                "action": action,
+                "target_type": target_type,
+                "actor": actor,
+                "from": from_,
+                "to": to,
+                "page": page,
+                "page_size": page_size,
+            },
+        )
+    )
 
 
 @router.get("/sso/providers")
@@ -308,6 +357,7 @@ def audit_timeline(
     target_key: str | None = None,
     actor: str | None = None,
     action: str | None = None,
+    workspace: str | None = None,
     from_: str | None = Query(None, alias="from"),
     to: str | None = None,
     limit: int = 200,
@@ -316,7 +366,7 @@ def audit_timeline(
     return ok(
         _service().audit_timeline(
             user,
-            {"action": action, "target_type": target_type, "target_key": target_key, "actor": actor, "from": from_, "to": to},
+            {"action": action, "target_type": target_type, "target_key": target_key, "actor": actor, "workspace": workspace, "from": from_, "to": to},
             limit,
         )
     )
