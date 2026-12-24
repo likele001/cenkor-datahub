@@ -88,6 +88,11 @@ class Settings(BaseSettings):
     CACHE_TTL_SECONDS: int = 300
     CACHE_MAX_ENTRIES: int = 5000
     REDIS_URL: str = ""
+    # P1-5 共享缓存：memory（纯进程内 L1）| redis（L1 + Redis L2）
+    CACHE_BACKEND: str = "memory"
+    CACHE_L1_TTL_SECONDS: int = 1
+    CACHE_REDIS_PREFIX: str = "datahub:mcache:v1:"
+    CACHE_REDIS_TIMEOUT_MS: int = 300
 
     AUDIT_RETENTION_DAYS: int = 180
     APIKEY_ENABLED: bool = True
