@@ -11,6 +11,8 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1 import (
     ai,
+    ai_models,
+    ai_usage,
     alerts,
     audit_logs,
     auth,
@@ -43,6 +45,7 @@ from app.core.net import client_ip
 from app.core.ratelimit import LIMITER
 from app.core.response import fail, new_trace_id
 from app.extension.loader import manager
+from app.services.ai_metering import AiMeteringMiddleware
 
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
@@ -60,6 +63,9 @@ if settings.cors_origins:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+# AI 用量归属 ContextVar（纯 ASGI，不破坏上下文传播）
+app.add_middleware(AiMeteringMiddleware)
 
 
 _RATE_EXEMPT_PREFIXES = ("/api/v1/health", "/api/ws", "/docs", "/openapi.json", "/redoc")
@@ -180,6 +186,8 @@ app.include_router(audit_logs.router, prefix="/api/v1")
 app.include_router(dashboards.router, prefix="/api/v1")
 app.include_router(data_service.router, prefix="/api/v1")
 app.include_router(ai.router, prefix="/api/v1")
+app.include_router(ai_models.router, prefix="/api/v1")
+app.include_router(ai_usage.router, prefix="/api/v1")
 app.include_router(enterprise.router, prefix="/api/v1")
 app.include_router(alerts.router, prefix="/api/v1")
 app.include_router(sources.router, prefix="/api/v1")
