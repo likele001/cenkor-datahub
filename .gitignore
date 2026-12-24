@@ -1,0 +1,37 @@
+# 扩展安装产物（hub 落盘，不入库）
+backend/extensions/*
+!backend/extensions/.gitkeep
+
+# 闭源内容禁止出现在开源仓
+**/metric-engine/
+**/governance/
+**/manufacturing-metrics/
+**/dashboard-studio/
+**/ai-query/
+**/data-service/
+**/enterprise/
+**/metrics/*.yaml
+
+# 构建与运行产物
+dist/
+dist-release/
+frontend/dist/
+data/
+dbt/target/
+dbt/logs/
+dbt_packages/
+.venv/
+__pycache__/
+*.pyc
+.env
+*.zip
+
+# 本地备份 / 缓存 / 文档同步副本
+*.bak
+*.bak.*
+.pytest_cache/
+docs/sync_*
+
+# 含密钥的本地环境文件（.env.example / *.example 保留）
+.env.*.local
+deploy/docker/.env.docker

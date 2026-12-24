@@ -1,0 +1,10 @@
+apiVersion: v2
+name: datahub
+description: Cenkor DataHub 私有化数据中台（K8s Helm Chart）
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - datahub
+  - data-platform
+  - manufacturing

@@ -1,0 +1,40 @@
+<!-- Cenkor DataHub ClickHouse 双副本模板（C-13）：复制到每个节点的 /etc/clickhouse-server/config.d/
+     每个节点按自身角色修改 <macros>（shard 相同、replica 不同），密码改为实际值。
+     启用前需部署 3 节点 ClickHouse Keeper（或外部 ZooKeeper）。 -->
+<clickhouse>
+  <remote_servers>
+    <datahub>
+      <shard>
+        <internal_replication>true</internal_replication>
+        <replica>
+          <host>ch-node1</host>
+          <port>9110</port>
+          <user>datahub</user>
+          <password>change_me</password>
+        </replica>
+        <replica>
+          <host>ch-node2</host>
+          <port>9110</port>
+          <user>datahub</user>
+          <password>change_me</password>
+        </replica>
+      </shard>
+    </datahub>
+  </remote_servers>
+
+  <zookeeper>
+    <node><host>keeper-node1</host><port>9181</port></node>
+    <node><host>keeper-node2</host><port>9181</port></node>
+    <node><host>keeper-node3</host><port>9181</port></node>
+  </zookeeper>
+
+  <distributed_ddl>
+    <path>/clickhouse/task_queue/ddl</path>
+  </distributed_ddl>
+
+  <!-- 每个节点只保留自己的 macros；node1 为 shard=01 replica=node1，node2 为 shard=01 replica=node2 -->
+  <macros>
+    <shard>01</shard>
+    <replica>node1</replica>
+  </macros>
+</clickhouse>

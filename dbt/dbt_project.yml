@@ -1,0 +1,28 @@
+name: datahub
+version: "1.0.0"
+config-version: 2
+
+profile: datahub
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  datahub:
+    +materialized: table
+    staging:
+      +schema: datahub_dwd
+      +tags: ["dwd"]
+    marts:
+      +schema: datahub_dws
+      +tags: ["dws"]
+    ads:
+      +schema: datahub_ads
+      +tags: ["ads"]
+
+vars:
+  ods_database: datahub_ods

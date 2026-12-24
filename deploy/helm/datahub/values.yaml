@@ -1,0 +1,142 @@
+# Cenkor DataHub Helm values（C-13）
+# 生产部署建议通过 --set 或自定义 values.yaml 覆盖 secrets 与存储类。
+
+nameOverride: ""
+fullnameOverride: ""
+
+imagePullSecrets: []
+global:
+  timezone: Asia/Shanghai
+
+# 内置组件开关：外部托管 PG/CH/MinIO 时置 false 并填写 external.*
+postgres:
+  enabled: true
+  image:
+    repository: postgres
+    tag: "16"
+    pullPolicy: IfNotPresent
+  auth:
+    database: datahub
+    username: datahub
+  storage:
+    size: 20Gi
+    storageClassName: ""
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { cpu: "2", memory: 2Gi }
+
+clickhouse:
+  enabled: true
+  image:
+    repository: clickhouse/clickhouse-server
+    tag: "24.8"
+    pullPolicy: IfNotPresent
+  auth:
+    username: datahub
+  storage:
+    size: 50Gi
+    storageClassName: ""
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { cpu: "2", memory: 3Gi }
+
+minio:
+  enabled: true
+  image:
+    repository: pgsty/minio
+    tag: latest
+    pullPolicy: IfNotPresent
+  auth:
+    accessKey: datahubminio
+  storage:
+    size: 50Gi
+    storageClassName: ""
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+# 应用镜像（api/scheduler/worker 共用后端镜像；frontend 使用前端静态镜像）
+backendImage:
+  repository: cenkor-datahub-backend
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+frontendImage:
+  repository: cenkor-datahub-frontend
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+api:
+  replicas: 1
+  port: 8610
+  workers: 2
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+  dataSize: 20Gi
+  dataStorageClassName: ""
+
+scheduler:
+  enabled: true
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+worker:
+  enabled: true
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+frontend:
+  replicas: 1
+  port: 80
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 250m, memory: 256Mi }
+
+service:
+  type: ClusterIP
+
+ingress:
+  enabled: false
+  className: nginx
+  host: datahub.example.com
+  annotations: {}
+  tls:
+    enabled: false
+    secretName: datahub-tls
+
+# 外部托管组件地址（postgres.enabled=false 等时生效）
+external:
+  postgresHost: ""
+  postgresPort: 5432
+  clickhouseHost: ""
+  clickhouseHttpPort: 8123
+  clickhouseTcpPort: 9000
+  minioEndpoint: ""
+  minioSecure: false
+
+# 敏感配置：生产必须通过 --set 或外部 Secret 覆盖
+secrets:
+  appSecretKey: "change_me_to_a_random_string_at_least_48_chars"
+  postgresPassword: "change_me"
+  clickhousePassword: "change_me"
+  minioSecretKey: "change_me_change_me"
+
+config:
+  appEnv: prod
+  publicBaseUrl: "https://datahub.example.com"
+  bucketLake: datahub-lake
+  bucketBackup: datahub-backup
+  metricsEnabled: true
+  metricsToken: ""
+  extensionsEnabled: "1"
+  rateLimitEnabled: true
+
+persistence:
+  data:
+    size: 20Gi
+    storageClassName: ""

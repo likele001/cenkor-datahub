@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Cenkor DataHub backup (03:30 Asia/Shanghai)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=300
+Persistent=true
+Unit=datahub-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,14 @@
+# 可选叠加：仅 Docker 形态（11 篇第 3 节）
+# 用法：docker compose -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.airbyte.yml --env-file backend/.env up -d
+# 说明：Airbyte 官方完整栈包含 server/worker/scheduler/db 等多个服务，生产建议直接复用官方 compose 并仅暴露 127.0.0.1:8000；
+#       此处保留单服务占位，便于在 DataHub 网络中引用 http://airbyte:8000。
+services:
+  airbyte:
+    image: airbyte/server:latest
+    container_name: datahub-airbyte
+    profiles: ["airbyte"]
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped

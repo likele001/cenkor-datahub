@@ -1,0 +1,57 @@
+# MinIO 分布式（纠删码）模板（C-13）：4 节点 × 1 盘，EC:2，可容忍 1 节点故障。
+# 生产建议把 minio1..4 部署到 4 台独立主机（用反亲和/独立 compose 工程）；
+# 本文件用于单机演练/验证配置，端口 9041-9044（API）、9051-9054（控制台）。
+# 启动：docker compose -f deploy/ha/minio/docker-compose.distributed.yml up -d
+name: datahub-minio-distributed
+
+x-minio-common: &minio-common
+  image: ${MINIO_IMAGE:-pgsty/minio:latest}
+  restart: unless-stopped
+  environment:
+    MINIO_ROOT_USER: ${MINIO_ROOT_USER:-datahubminio}
+    MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-datahubminio_secret}
+    MINIO_SERVER_URL: ${MINIO_SERVER_URL:-http://127.0.0.1:9041}
+    TZ: ${TZ:-Asia/Shanghai}
+  command: server --console-address ":9001" http://minio1:9000/data http://minio2:9000/data http://minio3:9000/data http://minio4:9000/data
+  healthcheck:
+    test: ["CMD", "mc", "ready", "local"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+
+services:
+  minio1:
+    <<: *minio-common
+    container_name: datahub-minio1
+    ports:
+      - "127.0.0.1:${MINIO1_PORT:-9041}:9000"
+      - "127.0.0.1:${MINIO1_CONSOLE_PORT:-9051}:9001"
+    volumes:
+      - "${MINIO_DIST_DATA_DIR:-../../data/minio-dist}/node1:/data"
+
+  minio2:
+    <<: *minio-common
+    container_name: datahub-minio2
+    ports:
+      - "127.0.0.1:${MINIO2_PORT:-9042}:9000"
+      - "127.0.0.1:${MINIO2_CONSOLE_PORT:-9052}:9001"
+    volumes:
+      - "${MINIO_DIST_DATA_DIR:-../../data/minio-dist}/node2:/data"
+
+  minio3:
+    <<: *minio-common
+    container_name: datahub-minio3
+    ports:
+      - "127.0.0.1:${MINIO3_PORT:-9043}:9000"
+      - "127.0.0.1:${MINIO3_CONSOLE_PORT:-9053}:9001"
+    volumes:
+      - "${MINIO_DIST_DATA_DIR:-../../data/minio-dist}/node3:/data"
+
+  minio4:
+    <<: *minio-common
+    container_name: datahub-minio4
+    ports:
+      - "127.0.0.1:${MINIO4_PORT:-9044}:9000"
+      - "127.0.0.1:${MINIO4_CONSOLE_PORT:-9054}:9001"
+    volumes:
+      - "${MINIO_DIST_DATA_DIR:-../../data/minio-dist}/node4:/data"

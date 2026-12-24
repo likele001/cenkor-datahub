@@ -1,0 +1,18 @@
+[Unit]
+Description=Cenkor DataHub Worker
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/datahub/backend
+EnvironmentFile=/www/wwwroot/datahub/backend/.env
+Environment=HOME=/www/wwwroot/datahub/data
+Environment=PATH=/www/server/pyporject_evn/datahub/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/www/server/pyporject_evn/datahub/bin/python3 -m app.worker.main
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

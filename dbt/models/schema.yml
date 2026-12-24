@@ -1,0 +1,74 @@
+version: 2
+
+models:
+  - name: dwd_work_order
+    description: 工单明细（关联产品/产线/车间，计算计划工时与不良率）
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: order_no
+        tests: [not_null]
+      - name: planned_date
+        tests: [not_null]
+  - name: dwd_production_report
+    description: 报工明细（负数量标记为异常，不丢弃）
+    columns:
+      - name: report_id
+        tests: [unique, not_null]
+      - name: order_id
+        tests: [not_null]
+  - name: dwd_inspection
+    description: 检验明细（sample_qty=0 保留，合格率置空）
+    columns:
+      - name: inspect_id
+        tests: [unique, not_null]
+  - name: dwd_equipment_run
+    description: 设备运行明细
+    columns:
+      - name: run_id
+        tests: [unique, not_null]
+  - name: dwd_stock_snapshot
+    description: 库存快照明细（含库龄天数）
+    columns:
+      - name: snapshot_id
+        tests: [unique, not_null]
+
+  - name: dws_production_output_daily
+    description: 按日×产线产量汇总
+    columns:
+      - name: stat_date
+        tests: [not_null]
+      - name: line_id
+        tests: [not_null]
+  - name: dws_quality_daily
+    description: 按日×车间质量汇总（合格率）
+    columns:
+      - name: stat_date
+        tests: [not_null]
+  - name: dws_equipment_oee_daily
+    description: 按日×设备 OEE（可用率×性能×良品率）
+    columns:
+      - name: stat_date
+        tests: [not_null]
+      - name: machine_id
+        tests: [not_null]
+  - name: dws_delivery_ontime_monthly
+    description: 按月准时交付率
+    columns:
+      - name: stat_month
+        tests: [not_null]
+  - name: dws_energy_daily
+    description: 按日×设备估算能耗（按额定功率 12.5kW 由运行时长估算，供能耗指标包使用）
+    columns:
+      - name: stat_date
+        tests: [not_null]
+      - name: machine_id
+        tests: [not_null]
+
+  - name: ads_production_overview
+    description: 生产总览宽表（车间×月）
+    columns:
+      - name: stat_month
+        tests: [not_null]
+      - name: workshop_id
+        tests: [not_null]

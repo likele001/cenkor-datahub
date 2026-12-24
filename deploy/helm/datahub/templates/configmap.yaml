@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "datahub.configMapName" . }}
+  labels:
+    {{- include "datahub.labels" . | nindent 4 }}
+data:
+  APP_NAME: "Cenkor DataHub"
+  APP_ENV: {{ .Values.config.appEnv | quote }}
+  APP_HOST: "0.0.0.0"
+  APP_PORT: "8610"
+  PUBLIC_BASE_URL: {{ .Values.config.publicBaseUrl | quote }}
+  TZ: {{ .Values.global.timezone | quote }}
+  DB_POOL_SIZE: "10"
+  POSTGRES_DB: {{ .Values.postgres.auth.database | quote }}
+  POSTGRES_USER: {{ .Values.postgres.auth.username | quote }}
+  CLICKHOUSE_HOST: {{ include "datahub.clickhouseHost" . | quote }}
+  CLICKHOUSE_HTTP_PORT: {{ ternary "8123" (.Values.external.clickhouseHttpPort | toString) .Values.clickhouse.enabled | quote }}
+  CLICKHOUSE_PORT: {{ ternary "9000" (.Values.external.clickhouseTcpPort | toString) .Values.clickhouse.enabled | quote }}
+  CLICKHOUSE_USER: {{ .Values.clickhouse.auth.username | quote }}
+  CLICKHOUSE_DATABASE: "datahub_ods"
+  MINIO_ENDPOINT: {{ include "datahub.minioEndpoint" . | quote }}
+  MINIO_BUCKET_LAKE: {{ .Values.config.bucketLake | quote }}
+  MINIO_BUCKET_BACKUP: {{ .Values.config.bucketBackup | quote }}
+  MINIO_SECURE: {{ ternary "false" (.Values.external.minioSecure | toString) .Values.minio.enabled | quote }}
+  DATA_DIR: "/app/data"
+  LOG_DIR: "/app/data/logs"
+  LOG_LEVEL: "INFO"
+  DAGSTER_HOME: "/app/data/dagster"
+  DBT_PROFILES_DIR: "/app/data/dbt"
+  DAGSTER_PORT: "8611"
+  EXTENSIONS_ENABLED: {{ .Values.config.extensionsEnabled | quote }}
+  EXTENSIONS_DIR: "./extensions"
+  METRICS_ENABLED: {{ ternary "true" "false" .Values.config.metricsEnabled | quote }}
+  METRICS_TOKEN: {{ .Values.config.metricsToken | quote }}
+  RATE_LIMIT_ENABLED: {{ ternary "true" "false" .Values.config.rateLimitEnabled | quote }}

@@ -1,0 +1,20 @@
+datahub:
+  target: prod
+  outputs:
+    prod:
+      type: clickhouse
+      driver: http
+      host: "{{ env_var('CLICKHOUSE_HOST', '127.0.0.1') }}"
+      port: "{{ env_var('CLICKHOUSE_HTTP_PORT', '8123') | as_number }}"
+      user: "{{ env_var('CLICKHOUSE_USER', 'datahub') }}"
+      password: "{{ env_var('CLICKHOUSE_PASSWORD', '') }}"
+      schema: datahub_dwd
+      secure: false
+      verify: false
+      connect_timeout: 10
+      send_receive_timeout: 300
+      cluster_mode: false
+      use_lw_deletes: false
+      check_exchange: false
+      custom_settings:
+        allow_experimental_object_type: 0

@@ -1,0 +1,167 @@
+# Cenkor DataHub · 形态 A Docker（11 篇第 3 节）
+# 启动：docker compose --env-file deploy/docker/.env.docker up -d --build
+# 迁移：docker compose exec api alembic upgrade head
+# 数据：全部落宿主机 data/（../../data/docker），down 不删卷
+# 宿主机端口全部可覆盖（${VAR:-默认}），便于与宝塔/原生形态同机共存
+name: ${COMPOSE_PROJECT_NAME:-cenkor-datahub}
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: datahub-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-datahub}
+      POSTGRES_USER: ${POSTGRES_USER:-datahub}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-datahub}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - "${DOCKER_DATA_DIR:-../../data/docker}/postgres:/var/lib/postgresql/data"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-datahub} -d ${POSTGRES_DB:-datahub}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: datahub-clickhouse
+    environment:
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-datahub}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-datahub}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${CH_HTTP_PORT:-8123}:8123"
+      - "127.0.0.1:${CH_TCP_PORT:-9110}:9000"
+    volumes:
+      - "${DOCKER_DATA_DIR:-../../data/docker}/clickhouse:/var/lib/clickhouse"
+      - "../shared/ch_init.sql:/docker-entrypoint-initdb.d/00_ch_init.sql:ro"
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    restart: unless-stopped
+
+  minio:
+    # 注意：Docker Hub 的 minio/minio 已全线下架（连 RELEASE 标签都不存在），quay.io 官方源在受限网络
+    # 常因 token 401 不可用。默认用社区维护的同源重建镜像 pgsty/minio（命令与端口完全兼容）；
+    # 有内网镜像站时用 MINIO_IMAGE 覆盖为 minio/minio:RELEASE.xxx 或 quay.io/minio/minio:RELEASE.xxx
+    image: ${MINIO_IMAGE:-pgsty/minio:latest}
+    container_name: datahub-minio
+    command: server /data --console-address ":9021"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9020}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9021}:9021"
+    volumes:
+      - "${DOCKER_DATA_DIR:-../../data/docker}/minio:/data"
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    container_name: datahub-api
+    env_file:
+      - path: ../../backend/.env
+        required: false
+      - path: .env.docker
+        required: false
+    environment:
+      DB_URL: postgresql+psycopg://${POSTGRES_USER:-datahub}:${PG_PASSWORD:-datahub}@postgres:5432/${POSTGRES_DB:-datahub}
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "9110"
+      MINIO_ENDPOINT: minio:9000
+      DATA_DIR: /app/data
+      LOG_DIR: /app/data/logs
+      DAGSTER_HOME: /app/data/dagster
+      DBT_PROFILES_DIR: /app/data/dbt
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://frontend}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - "${DOCKER_DATA_DIR:-../../data/docker}/app:/app/data"
+      - "../../frontend/dist:/app/frontend/dist:ro"
+      # 闭源扩展目录（指标引擎等）：默认用仓库内置的 backend/extensions（仅插件前端资源）；
+      # 企业版部署把 EXTENSIONS_HOST_DIR 指向企业扩展仓根目录即可（含各扩展 manifest/backend）
+      - "${EXTENSIONS_HOST_DIR:-../../backend/extensions}:/app/backend/extensions:ro"
+    depends_on:
+      - postgres
+      - clickhouse
+      - minio
+    ports:
+      - "127.0.0.1:${API_PORT:-8610}:8610"
+    restart: unless-stopped
+
+  scheduler:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    container_name: datahub-scheduler
+    command: dagster dev -m app.scheduler.definitions -p 8611
+    env_file:
+      - path: ../../backend/.env
+        required: false
+      - path: .env.docker
+        required: false
+    environment:
+      DB_URL: postgresql+psycopg://${POSTGRES_USER:-datahub}:${PG_PASSWORD:-datahub}@postgres:5432/${POSTGRES_DB:-datahub}
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "9110"
+      MINIO_ENDPOINT: minio:9000
+      DATA_DIR: /app/data
+      LOG_DIR: /app/data/logs
+      DAGSTER_HOME: /app/data/dagster
+      DBT_PROFILES_DIR: /app/data/dbt
+    volumes:
+      - "${DOCKER_DATA_DIR:-../../data/docker}/app:/app/data"
+      - "../../frontend/dist:/app/frontend/dist:ro"
+      - "${EXTENSIONS_HOST_DIR:-../../backend/extensions}:/app/backend/extensions:ro"
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${DAGSTER_HOST_PORT:-8611}:8611"
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    container_name: datahub-worker
+    command: python -m app.worker.main
+    env_file:
+      - path: ../../backend/.env
+        required: false
+      - path: .env.docker
+        required: false
+    environment:
+      DB_URL: postgresql+psycopg://${POSTGRES_USER:-datahub}:${PG_PASSWORD:-datahub}@postgres:5432/${POSTGRES_DB:-datahub}
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "9110"
+      MINIO_ENDPOINT: minio:9000
+      DATA_DIR: /app/data
+      LOG_DIR: /app/data/logs
+      DAGSTER_HOME: /app/data/dagster
+      DBT_PROFILES_DIR: /app/data/dbt
+    volumes:
+      - "${DOCKER_DATA_DIR:-../../data/docker}/app:/app/data"
+      - "../../frontend/dist:/app/frontend/dist:ro"
+      - "${EXTENSIONS_HOST_DIR:-../../backend/extensions}:/app/backend/extensions:ro"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/nginx.Dockerfile
+    container_name: datahub-frontend
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    depends_on:
+      - api
+    restart: unless-stopped

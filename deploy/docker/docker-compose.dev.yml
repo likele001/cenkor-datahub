@@ -1,0 +1,30 @@
+services:
+  # vm43 内存仅 ~1.9G：开发栈只起 PG + ClickHouse，Dagster/MinIO 放在 bgserver
+  postgres:
+    image: postgres:16
+    container_name: datahub-dev-pg
+    environment:
+      POSTGRES_DB: datahub
+      POSTGRES_USER: datahub
+      POSTGRES_PASSWORD: datahub
+    ports: ["127.0.0.1:5433:5432"]   # 宿主 5433，避开 vm43 已有的 3306/其他服务
+    volumes: ["../data/dev/pg:/var/lib/postgresql/data"]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datahub"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: datahub-dev-ch
+    environment:
+      CLICKHOUSE_USER: datahub
+      CLICKHOUSE_PASSWORD: datahub
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports: ["127.0.0.1:8123:8123", "127.0.0.1:9110:9000"]
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    volumes: ["../data/dev/ch:/var/lib/clickhouse"]
+    mem_limit: 768m

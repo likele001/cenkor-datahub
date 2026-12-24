@@ -1,0 +1,57 @@
+version: 2
+
+sources:
+  - name: ods
+    description: "ClickHouse ODS 层（由 Connector SDK 同步写入，元数据列 _batch_id/_source_table/_ingested_at）"
+    database: "{{ var('ods_database', 'datahub_ods') }}"
+    schema: "{{ var('ods_database', 'datahub_ods') }}"
+    tables:
+      - name: ods_datahub_demo_work_order
+        description: 工单
+        columns:
+          - name: id
+            tests: [not_null]
+          - name: order_no
+            tests: [not_null]
+          - name: updated_at
+            tests: [not_null]
+      - name: ods_datahub_demo_production_report
+        description: 报工
+        columns:
+          - name: id
+            tests: [not_null]
+      - name: ods_datahub_demo_inspection
+        description: 检验
+        columns:
+          - name: id
+            tests: [not_null]
+      - name: ods_datahub_demo_defect_record
+        description: 缺陷记录
+      - name: ods_datahub_demo_equipment_run
+        description: 设备运行
+      - name: ods_datahub_demo_equipment_fault
+        description: 设备故障
+      - name: ods_datahub_demo_stock_snapshot
+        description: 库存快照
+      - name: ods_datahub_demo_purchase_order
+        description: 采购订单
+      - name: ods_datahub_demo_delivery
+        description: 到货
+      - name: ods_datahub_demo_product
+        description: 产品主数据
+      - name: ods_datahub_demo_line
+        description: 产线主数据
+      - name: ods_datahub_demo_workshop
+        description: 车间主数据
+      - name: ods_datahub_demo_machine
+        description: 设备主数据
+      - name: ods_datahub_demo_employee
+        description: 员工主数据
+      - name: ods_datahub_demo_defect_type
+        description: 缺陷类型字典
+      - name: ods_datahub_demo_line_shift
+        description: 班次
+      - name: ods_datahub_demo_rework
+        description: 返工
+      - name: ods_datahub_demo_stock_move
+        description: 出入库

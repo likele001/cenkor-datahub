@@ -1,0 +1,98 @@
+# Cenkor DataHub · Docker Compose 生产档叠加（C-13）
+# 与基础编排叠加使用：
+#   docker compose --env-file deploy/docker/.env.prod.2c2g.example \
+#     -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.prod.yml up -d
+# 资源档位由 .env.prod.<profile>.example 提供；日志统一 JSON 轮转（单文件 20MB × 5）。
+name: ${COMPOSE_PROJECT_NAME:-cenkor-datahub}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  postgres:
+    restart: always
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1536MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-128MB}
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-100}
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=${PG_MAX_WAL_SENDERS:-5}
+    shm_size: ${PG_SHM_SIZE:-256mb}
+    deploy:
+      resources:
+        limits:
+          cpus: "${PG_CPUS:-1.0}"
+          memory: ${PG_MEMORY:-768M}
+    logging: *default-logging
+
+  clickhouse:
+    restart: always
+    environment:
+      CLICKHOUSE_MAX_MEMORY_USAGE: ${CH_MAX_MEMORY_USAGE:-1073741824}
+      CLICKHOUSE_MAX_THREADS: ${CH_MAX_THREADS:-4}
+    deploy:
+      resources:
+        limits:
+          cpus: "${CH_CPUS:-1.0}"
+          memory: ${CH_MEMORY:-1024M}
+    logging: *default-logging
+
+  minio:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "${MINIO_CPUS:-0.5}"
+          memory: ${MINIO_MEMORY:-512M}
+    logging: *default-logging
+
+  api:
+    restart: always
+    environment:
+      WEB_CONCURRENCY: ${API_WORKERS:-2}
+    deploy:
+      resources:
+        limits:
+          cpus: "${API_CPUS:-1.0}"
+          memory: ${API_MEMORY:-768M}
+    logging: *default-logging
+
+  scheduler:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "${SCHEDULER_CPUS:-0.5}"
+          memory: ${SCHEDULER_MEMORY:-512M}
+    logging: *default-logging
+
+  worker:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "${WORKER_CPUS:-0.5}"
+          memory: ${WORKER_MEMORY:-512M}
+    logging: *default-logging
+
+  frontend:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "${FRONTEND_CPUS:-0.25}"
+          memory: ${FRONTEND_MEMORY:-128M}
+    logging: *default-logging

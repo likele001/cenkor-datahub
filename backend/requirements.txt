@@ -1,0 +1,33 @@
+# Cenkor DataHub 后端依赖（锁大版本，小版本随锁文件）
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+pydantic>=2.7,<3.0
+pydantic-settings>=2.3,<3.0
+psycopg[binary]>=3.2,<4.0
+sqlalchemy>=2.0,<3.0
+alembic>=1.13,<2.0
+clickhouse-connect>=0.8,<1.0
+pymysql>=1.1,<2.0
+cryptography>=42
+httpx>=0.27,<1.0
+python-multipart>=0.0.9
+argon2-cffi>=23.1
+pyjwt>=2.8,<3.0
+
+# 采集 / 调度 / 建模（M0-07 起启用）
+mysql-replication>=0.45
+openpyxl>=3.1
+dagster>=1.9,<2.0
+dagster-webserver>=1.9,<2.0
+# dbt-core 1.12 起强依赖 dbt-core-experimental-parser，而该包在 PyPI 只有 sdist，
+# 构建时需从 GitHub Releases 拉预编译 wheel；GitHub 不可达的环境（国内/内网）必然构建失败。
+# 因此上限锁到 1.12 以下；需要 1.12 时改用内网 wheel 源。
+dbt-core>=1.9,<1.12
+dbt-clickhouse>=1.8,<2.0
+minio>=7.2,<8.0
+# 连接器扩充（C-07/C-08/C-09）：MongoDB / SQL Server / Oracle / Kafka
+pymongo>=4.6,<5.0
+pymssql>=2.2,<3.0
+oracledb>=2.0,<3.0
+kafka-python>=2.0,<4.0
+# 达梦（DM8）使用官方 dmPython 驱动（非 PyPI 公开包，按客户环境单独安装）

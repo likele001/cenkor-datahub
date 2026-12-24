@@ -1,0 +1,66 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 校验 tag 与 VERSION / CHANGELOG 一致
+        run: |
+          VERSION="$(tr -d '\r\n' < VERSION)"
+          TAG="${GITHUB_REF_NAME}"
+          test "${TAG}" = "v${VERSION}" || { echo "tag ${TAG} 与 VERSION v${VERSION} 不一致"; exit 1; }
+          grep -qE "^## \[${VERSION}\]" CHANGELOG.md || { echo "CHANGELOG 缺少 ## [${VERSION}]"; exit 1; }
+          echo "版本 ${VERSION} / tag ${TAG} 校验通过"
+
+      - name: 安装测试依赖
+        run: pip install -r backend/requirements-test.txt
+
+      - name: 迁移图校验与双仓边界门禁
+        run: |
+          python scripts/check-migration-graph.py --core
+          bash scripts/guard.sh
+
+      - name: 单元测试
+        run: pytest backend/tests -q
+
+      - name: 构建前端
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npm run build:plugins
+
+      - name: 生成交付包并校验 sha256
+        run: |
+          bash scripts/make_release.sh
+          cd "dist-release/v$(tr -d '\r\n' < VERSION)"
+          sha256sum -c SHA256SUMS
+
+      - name: 校验发布 tag 与产物清单
+        run: bash scripts/release_tag.sh
+
+      - name: 上传交付产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: cenkor-datahub-release-${{ github.ref_name }}
+          path: dist-release/${{ github.ref_name }}/

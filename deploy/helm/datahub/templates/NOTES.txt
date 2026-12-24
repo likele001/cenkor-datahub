@@ -1,0 +1,20 @@
+Cenkor DataHub 已部署到集群。
+
+1) 检查 Pod 状态：
+   kubectl get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+
+2) 执行数据库迁移（首次安装/升级后）：
+   kubectl exec -it deploy/{{ include "datahub.fullname" . }}-api -- alembic -c migration/alembic.ini upgrade head
+
+3) 创建管理员：
+   kubectl exec -it deploy/{{ include "datahub.fullname" . }}-api -- python ../scripts/create_admin.py --username admin
+
+4) 健康检查：
+   kubectl port-forward svc/{{ include "datahub.fullname" . }}-api 8610:8610
+   curl http://127.0.0.1:8610/api/v1/health
+
+{{- if .Values.ingress.enabled }}
+5) 入口地址：https://{{ .Values.ingress.host }}
+{{- end }}
+
+注意：生产环境请通过 --set 覆盖 values.yaml 中的 secrets.*（默认值为占位符）。

@@ -1,0 +1,18 @@
+[Unit]
+Description=Cenkor DataHub Scheduler (Dagster)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/datahub/backend
+EnvironmentFile=/www/wwwroot/datahub/backend/.env
+Environment=HOME=/www/wwwroot/datahub/data
+Environment=PATH=/www/server/pyporject_evn/datahub/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/www/server/pyporject_evn/datahub/bin/dagster dev -m app.scheduler.definitions -p 8611
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

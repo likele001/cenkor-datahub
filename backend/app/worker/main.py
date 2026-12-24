@@ -1,0 +1,158 @@
+"""datahub-worker 入口：python -m app.worker.main [--once JOB_KEY]。
+
+默认模式：每 5s 扫描启用中的 sync_job，按 schedule_cron（Asia/Shanghai）触发执行；
+按 SYNC_MAX_CONCURRENCY 建线程池并发执行，按数据源 max_concurrency 限流（C-05）。
+--once 模式：立即执行指定任务并退出（Dagster op / 脚本 / 测试使用）。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import signal
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func
+
+from app.config import settings
+from app.core.heartbeat import write_heartbeat
+from app.db import SessionLocal
+from app.models.sync import DataSource, SyncJob, SyncRun
+from app.worker.cron import cron_matches
+from app.worker.engine import run_sync_job
+
+logging.basicConfig(
+    level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger("datahub.worker")
+
+_TZ = ZoneInfo(settings.TZ or "Asia/Shanghai")
+_source_semaphores: dict[int, threading.Semaphore] = {}
+_source_sem_lock = threading.Lock()
+
+
+def _due_jobs(now: datetime, already_fired: set[tuple[int, str]]) -> list[tuple[int, str, int, int]]:
+    db = SessionLocal()
+    try:
+        jobs = (
+            db.query(SyncJob)
+            .filter(SyncJob.enabled.is_(True), SyncJob.deleted_at.is_(None))
+            .all()
+        )
+        source_ids = {j.source_id for j in jobs}
+        source_limits = (
+            {
+                s.id: int(s.max_concurrency or 0)
+                for s in db.query(DataSource).filter(DataSource.id.in_(source_ids)).all()
+            }
+            if source_ids
+            else {}
+        )
+        minute_key = now.strftime("%Y%m%d%H%M")
+        due: list[tuple[int, str, int, int]] = []
+        for job in jobs:
+            if (job.id, minute_key) in already_fired:
+                continue
+            if cron_matches(job.schedule_cron, now):
+                due.append((job.id, job.key, job.source_id, source_limits.get(job.source_id, 1)))
+        return due
+    finally:
+        db.close()
+
+
+def _source_semaphore(source_id: int, limit: int) -> threading.Semaphore:
+    with _source_sem_lock:
+        sem = _source_semaphores.get(source_id)
+        if sem is None:
+            sem = threading.Semaphore(max(1, int(limit or 1)))
+            _source_semaphores[source_id] = sem
+        return sem
+
+
+def _run_scheduled(job_id: int, job_key: str, source_id: int, source_limit: int) -> None:
+    sem = _source_semaphore(source_id, source_limit)
+    if not sem.acquire(blocking=False):
+        logger.info("[worker] 数据源并发已满，跳过本次触发 job=%s", job_key)
+        return
+    try:
+        result = run_sync_job(job_key, trigger_type="schedule")
+        logger.info("[worker] scheduled job=%s result=%s", job_key, result.to_dict())
+    except Exception as exc:  # noqa: BLE001 - 单任务异常不影响 worker 循环
+        logger.exception("[worker] scheduled job=%s 执行异常: %s", job_key, exc)
+    finally:
+        sem.release()
+
+
+def _beat() -> None:
+    """写入 worker 心跳（CHK-14），附带运行中队列数。"""
+    queue = 0
+    db = SessionLocal()
+    try:
+        queue = int(
+            db.query(func.count(SyncRun.id)).filter(SyncRun.status == "running").scalar() or 0
+        )
+    finally:
+        db.close()
+    write_heartbeat("worker", queue=queue)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Cenkor DataHub worker")
+    parser.add_argument("--once", default=None, metavar="JOB_KEY", help="立即执行单个任务并退出")
+    parser.add_argument(
+        "--trigger", default="manual", choices=["manual", "schedule", "retry", "dep", "backfill"]
+    )
+    parser.add_argument("--interval", type=float, default=5.0, help="轮询间隔秒")
+    args = parser.parse_args()
+
+    if args.once:
+        result = run_sync_job(args.once, trigger_type=args.trigger)
+        print(json.dumps(result.to_dict(), ensure_ascii=False))
+        return 0 if result.status in ("success", "skipped") else 1
+
+    running = True
+
+    def _stop(signum, frame):  # noqa: ANN001
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGINT, _stop)
+    signal.signal(signal.SIGTERM, _stop)
+    max_workers = max(1, int(getattr(settings, "SYNC_MAX_CONCURRENCY", 1) or 1))
+    executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="sync-sched")
+    logger.info(
+        "[worker] started, poll_interval=%.1fs max_concurrency=%d", args.interval, max_workers
+    )
+    fired: set[tuple[int, str]] = set()
+    try:
+        while running:
+            now = datetime.now(_TZ)
+            try:
+                _beat()
+            except Exception as exc:  # noqa: BLE001 - 心跳失败不阻塞任务循环
+                logger.warning("[worker] 心跳写入失败: %s", exc)
+            try:
+                due = _due_jobs(now, fired)
+                minute_key = now.strftime("%Y%m%d%H%M")
+                for job_id, job_key, source_id, source_limit in due:
+                    fired.add((job_id, minute_key))
+                    executor.submit(_run_scheduled, job_id, job_key, source_id, source_limit)
+                # 清理过期的分钟去重键
+                fired = {item for item in fired if item[1] >= now.strftime("%Y%m%d%H%M")}
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("[worker] 轮询异常: %s", exc)
+            time.sleep(max(args.interval, 0.5))
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+    logger.info("[worker] stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

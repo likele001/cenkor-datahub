@@ -1,0 +1,15 @@
+[Unit]
+Description=Cenkor DataHub Backup (PostgreSQL + ClickHouse + MinIO)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+Environment=BACKUP_ROOT=/www/wwwroot/datahub/data/backups
+Environment=RETENTION_DAYS=7
+Environment=ENV_FILE=/www/wwwroot/datahub/backend/.env
+ExecStart=/www/wwwroot/datahub/deploy/baota/backup/backup_all.sh
+TimeoutStartSec=1800
+Nice=10

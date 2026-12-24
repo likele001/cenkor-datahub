@@ -1,0 +1,18 @@
+[Unit]
+Description=Cenkor DataHub API
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=datahub
+Group=datahub
+WorkingDirectory=/opt/datahub/app/backend
+EnvironmentFile=/opt/datahub/app/backend/.env
+ExecStart=/opt/datahub/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8610 --workers 2
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
