@@ -338,3 +338,10 @@ bash scripts/make_release.sh --check    # 仅做交付物静态校验，不打�
 
 > 三形态共用同一份 16 项自检脚本（`--form` 只影响属主/进程探测的判读口径）。宝塔、Docker 两形态均已在同机实测 16/16；原生形态受本机端口占用限制只做静态校验，不做未经验证的通过声明。
 
+
+## AI 模型模块配置（P1-7）
+
+1. 升级执行核心迁移至 `20261224_2100_ai` 后，表 `ai_*` 与权限点 `datahub:ai:model:read/write` 自动创建；默认 `AI_PROVIDER=rule`，不会向外部模型发起任何网络请求。
+2. 生产密钥推荐写入数据库（Fernet 加密落库）：在「AI 模型与用量」页配置网关 API Key 或执行 `scripts/seed_ai_models.py --api-key ...`。`.env` 中 `AI_API_KEY` 等仅作 DB 未配置时的兜底；启用真实 LLM 调用需显式改 `AI_PROVIDER=llm`。
+3. 进程重启归属：API（8610）由**宝塔面板**托管，只能 kill 进程等自愈（健康判据 `/api/v1/health/deep` 与 `deploy/shared/post-deploy-check.sh --form baota`）；`datahub-worker`、`datahub-scheduler` 归 systemd，修改 AI/缓存配置后执行 `systemctl restart datahub-worker datahub-scheduler`。
+4. 验收脚本：`scripts/smoke_ai_models.py`（24 项，内置本机 mock，不产生外网调用）与 `scripts/seed_ai_models.py`（幂等）。

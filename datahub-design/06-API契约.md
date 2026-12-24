@@ -426,3 +426,20 @@ API Key 校验：`key_prefix` 查 `app_api_key` → `sha256(完整 key)` 比对 
 | 字段可溯源 | 请求/响应字段必须能在 02/03 的列、或本文定义的派生字段（如 `elapsed_ms`）中找到 |
 | 示例可执行 | 本文所有 JSON 示例可被 `jsonschema` 按 OpenAPI 校验通过 |
 | 错误码封闭 | 代码中抛出的业务码必须在本篇 1.1 或扩展自声明清单内 |
+
+### P1-7 AI 模型接口（前缀 `/api/v1/ai`）
+
+权限：`datahub:ai:model:read` / `datahub:ai:model:write`；响应统一 `{code,message,data,trace_id}`，密钥只回 `api_key_hint`（`****xxxx`）。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/POST | `/gateways`；PUT/DELETE `/{id}`；POST `/{id}/test` | 网关 CRUD 与连通性测试（rule 模式离线零外呼） |
+| GET/POST | `/models`；PUT/DELETE `/{id}`；POST `/{id}/probe` | 模型 CRUD 与探活（失败给出降级模型，连续失败写审计告警） |
+| GET/PUT | `/capabilities`；`/capabilities/{cap}` | 能力默认绑定 |
+| GET/POST | `/routes`；PUT/DELETE `/routes/{id}` | 场景路由（priority 越小越优先） |
+| GET/POST | `/resolve` | 解析链预览（只返回脱敏候选参数） |
+| POST | `/chat` | 统一对话入口（默认 `AI_PROVIDER=rule` 返回 503 `AI_PROVIDER_OFFLINE`） |
+| GET | `/usage`、`/usage/cost`、`/overview` | 用量明细、按真实命中 model_id 的成本归因与概览 |
+| GET/POST/PUT/DELETE | `/quota`、`/prices` | 月度配额（block/warn）与成本价目（0 价必须带 note） |
+
+完整字段与设计见 `datahub-design/13-AI模型模块.md`。

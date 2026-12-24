@@ -54,6 +54,24 @@ fi
 G7_HITS="$(grep -Ein "metric-engine|governance|dashboard-studio|manufacturing-metrics|ai-query|data-service|enterprise" backend/requirements.txt 2>/dev/null || true)"
 if [ -n "$G7_HITS" ]; then fail G7 "requirements.txt 出现闭源依赖：$G7_HITS"; else pass G7 "核心依赖无闭源包"; fi
 
+# G8 P1 核心模块与冒烟/种子脚本存在且语法可解析（不启动服务、不写 __pycache__）
+G8_FILES="backend/app/models/ai_model.py backend/app/services/ai_registry.py backend/app/services/ai_client.py backend/app/services/ai_metering.py backend/app/api/v1/ai_models.py backend/app/api/v1/ai_usage.py backend/app/core/cache_l2.py scripts/seed_ai_models.py scripts/smoke_ai_models.py scripts/smoke_cache_l2.py scripts/smoke_tenant_quota.py"
+G8_MISSING=""
+for f in $G8_FILES; do
+  if [ ! -s "$f" ]; then
+    G8_MISSING="$G8_MISSING $f"
+  fi
+done
+if [ -n "$G8_MISSING" ]; then
+  fail G8 "缺少或未跟踪的 P1 核心/冒烟文件：$G8_MISSING"
+elif $PY -c 'import ast,sys
+for p in sys.argv[1:]:
+    ast.parse(open(p, encoding="utf-8").read(), filename=p)' $G8_FILES 2>/dev/null; then
+  pass G8 "P1 核心模块与冒烟脚本齐备且语法通过"
+else
+  fail G8 "P1 核心模块/冒烟脚本 Python 语法解析失败"
+fi
+
 if [ "$FAILED" -eq 0 ]; then
   echo "GUARD PASS"
   exit 0

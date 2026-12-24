@@ -52,7 +52,8 @@ done
 ENV_KEYS=(APP_NAME APP_ENV APP_HOST APP_PORT APP_SECRET_KEY PUBLIC_BASE_URL TZ DB_URL
   CLICKHOUSE_HOST CLICKHOUSE_HTTP_PORT CLICKHOUSE_PORT MINIO_ENDPOINT
   EXTENSIONS_ENABLED DAGSTER_HOME DBT_PROFILES_DIR DATA_DIR LOG_DIR
-  QUERY_TIMEOUT_SECONDS QUERY_MAX_ROWS CACHE_TTL_SECONDS AUDIT_RETENTION_DAYS)
+  QUERY_TIMEOUT_SECONDS QUERY_MAX_ROWS CACHE_TTL_SECONDS AUDIT_RETENTION_DAYS
+  CACHE_BACKEND AI_PROVIDER AI_TIMEOUT_SECONDS)
 MISSING_KEYS=()
 for k in "${ENV_KEYS[@]}"; do
   grep -q "^${k}=" deploy/shared/.env.example || MISSING_KEYS+=("$k")
@@ -142,10 +143,14 @@ for f in scripts/guard.sh scripts/check-migration-graph.py scripts/smoke.py scri
          scripts/smoke_datasets.py scripts/smoke_quality.py scripts/smoke_m2_authz_catalog.py \
          scripts/smoke_m3.py scripts/ws_probe.py scripts/create_admin.py scripts/init_content.py \
          scripts/onboard_mes_source.py scripts/verify_m1_dbt.py scripts/smoke_cache_l2.py \
-         scripts/smoke_tenant_quota.py; do
+         scripts/smoke_tenant_quota.py scripts/seed_ai_models.py scripts/smoke_ai_models.py; do
   [[ -s "$f" ]] && ok "$f" || bad "缺少 $f"
 done
-if python3 -m py_compile scripts/init_content.py scripts/onboard_mes_source.py scripts/verify_m1_dbt.py scripts/smoke_cache_l2.py scripts/smoke_tenant_quota.py 2>/dev/null; then
+if python3 -c 'import ast,sys
+for p in sys.argv[1:]:
+    ast.parse(open(p, encoding="utf-8").read(), filename=p)' \
+  scripts/init_content.py scripts/onboard_mes_source.py scripts/verify_m1_dbt.py \
+  scripts/smoke_cache_l2.py scripts/smoke_tenant_quota.py scripts/seed_ai_models.py scripts/smoke_ai_models.py 2>/dev/null; then
   ok "初始化/接入/验收 Python 脚本语法可编译"
 else
   bad "初始化/接入/验收 Python 脚本语法编译失败"

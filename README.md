@@ -231,3 +231,10 @@ git tag v0.2.1 && git push --follow-tags              # 触发 CI + GitHub Relea
 理解为对全部目录的授权。
 
 本软件按「原样」提供，不作任何明示或暗示的担保，详见 [LICENSE](LICENSE)。
+
+## AI 模型模块（P1-7）
+
+内置统一 AI 网关/模型/能力/场景路由/用量/配额/成本框架（`model.code` 与真实 `model_id` 分离，Fernet 密钥加密，4+1 级解析链，参数白名单，主备故障转移与探活降级，月度 block/warn 配额与按命中模型计价）。默认 `AI_PROVIDER=rule` 纯离线、零外网模型请求，升级老部署零配置可用。
+
+- 初始化模型 key 模板：`python scripts/seed_ai_models.py --base-url <网关地址> [--api-key ...]`（业务默认含 `default-chat`/`reasoning-chat`/`fast-chat`/`embedding`/`rerank`/`vision`）。
+- 管理界面：`ai-query` 扩展提供「AI 模型与用量」页（`/ai/models`）；接口与配置详见 `datahub-design/13-AI模型模块.md`。
