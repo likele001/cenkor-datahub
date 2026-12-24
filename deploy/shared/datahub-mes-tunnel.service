@@ -1,0 +1,23 @@
+[Unit]
+# DataHub 到 cenkor_mes 源库的只读 MySQL SSH 隧道（不暴露 3306 公网端口）
+# 参数文件 /etc/datahub/mes-tunnel.env 示例（root 600）：
+#   SSH_HOST=<源机IP>
+#   SSH_PORT=22
+#   SSH_USER=root
+#   SSH_KEY=/root/.ssh/datahub_mes_tunnel_ed25519
+#   LOCAL_PORT=13307
+#   REMOTE_MYSQL_PORT=3306
+# 源机 authorized_keys 建议限制：from="<本机公网IP>",no-pty,no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:3306"
+Description=DataHub MES read-only MySQL SSH tunnel (127.0.0.1:13307 -> source:3306)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/datahub/mes-tunnel.env
+ExecStart=/usr/bin/ssh -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new -i ${SSH_KEY} -p ${SSH_PORT} -L 127.0.0.1:${LOCAL_PORT}:127.0.0.1:${REMOTE_MYSQL_PORT} ${SSH_USER}@${SSH_HOST}
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

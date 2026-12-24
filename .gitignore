@@ -35,4 +35,6 @@ docs/sync_*
 # 含密钥的本地环境文件（.env.example / *.example 保留）
 .env.*.local
 deploy/docker/.env.docker
+deploy/shared/*.env
+!deploy/shared/*.example.env
 .tmp/

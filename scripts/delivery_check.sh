@@ -45,7 +45,8 @@ fi
 [[ -s docs/FAQ.md ]] && ok "docs/FAQ.md 存在" || bad "缺少 docs/FAQ.md"
 
 echo "[2] 共用交付物"
-for f in deploy/shared/.env.example deploy/shared/post-deploy-check.sh deploy/shared/ch_init.sql; do
+for f in deploy/shared/.env.example deploy/shared/post-deploy-check.sh deploy/shared/ch_init.sql \
+         deploy/shared/mes_source.example.env deploy/shared/datahub-mes-tunnel.service; do
   [[ -s "$f" ]] && ok "$f" || bad "缺少 $f"
 done
 ENV_KEYS=(APP_NAME APP_ENV APP_HOST APP_PORT APP_SECRET_KEY PUBLIC_BASE_URL TZ DB_URL
@@ -139,13 +140,14 @@ fi
 echo "[7] CI 门禁与冒烟脚本"
 for f in scripts/guard.sh scripts/check-migration-graph.py scripts/smoke.py scripts/smoke_metrics.py \
          scripts/smoke_datasets.py scripts/smoke_quality.py scripts/smoke_m2_authz_catalog.py \
-         scripts/smoke_m3.py scripts/ws_probe.py scripts/create_admin.py scripts/init_content.py; do
+         scripts/smoke_m3.py scripts/ws_probe.py scripts/create_admin.py scripts/init_content.py \
+         scripts/onboard_mes_source.py scripts/verify_m1_dbt.py; do
   [[ -s "$f" ]] && ok "$f" || bad "缺少 $f"
 done
-if python3 -m py_compile scripts/init_content.py 2>/dev/null; then
-  ok "init_content.py 语法可编译（--dry-run / --reset 幂等模式）"
+if python3 -m py_compile scripts/init_content.py scripts/onboard_mes_source.py scripts/verify_m1_dbt.py 2>/dev/null; then
+  ok "初始化/接入/验收 Python 脚本语法可编译"
 else
-  bad "init_content.py 语法编译失败"
+  bad "初始化/接入/验收 Python 脚本语法编译失败"
 fi
 
 echo
