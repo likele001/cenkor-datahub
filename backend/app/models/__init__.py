@@ -1,4 +1,14 @@
 from app.models.extension import ExtRegistry, ExtState  # noqa: F401
+from app.models.ai_model import (  # noqa: F401
+    AiCapability,
+    AiGateway,
+    AiModel,
+    AiModelPrice,
+    AiProbeLog,
+    AiQuota,
+    AiRoute,
+    AiUsage,
+)
 from app.models.notify import NotifyChannel  # noqa: F401
 from app.models.sync import (  # noqa: F401
     DataConnection,

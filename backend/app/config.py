@@ -94,6 +94,19 @@ class Settings(BaseSettings):
     CACHE_REDIS_PREFIX: str = "datahub:mcache:v1:"
     CACHE_REDIS_TIMEOUT_MS: int = 300
 
+    # P1-7 AI 模型模块（env 仅作 DB 未配置时的兜底；默认 rule 离线，禁止外网模型调用）
+    AI_PROVIDER: str = "rule"  # rule | llm
+    AI_ENABLED: bool = False
+    AI_BASE_URL: str = ""
+    AI_API_KEY: str = ""
+    AI_CHAT_MODEL: str = ""
+    AI_EMBED_MODEL: str = ""
+    AI_VISION_MODEL: str = ""
+    AI_IMAGE_MODEL: str = ""
+    AI_DEFAULT_MODEL: str = ""
+    AI_TIMEOUT_SECONDS: int = 30
+    AI_MAX_RETRIES: int = 1
+
     AUDIT_RETENTION_DAYS: int = 180
     APIKEY_ENABLED: bool = True
 
