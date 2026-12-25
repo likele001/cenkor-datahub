@@ -89,7 +89,7 @@ def _connector(**config) -> KafkaConnector:
 def test_kafka_registered():
     items = registry.list_all()
     assert "kafka" in items
-    assert items["kafka"]["supported_modes"] == ["incremental"]
+    assert items["kafka"]["supported_modes"] == ["incremental", "cdc"]
     assert items["kafka"]["third_party"] is False
 
 

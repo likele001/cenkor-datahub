@@ -122,6 +122,19 @@ class Settings(BaseSettings):
     EXPORT_STALE_MINUTES: int = 30
     EXPORT_QUERY_TIMEOUT_SECONDS: int = 300
 
+    # P1-6 实时 CDC 链路（cdc_listener 独立进程；写入 ODS 后可去抖动刷新 dbt/ADS）
+    CDC_ENABLED: bool = True
+    CDC_REFRESH_JOBS_SECONDS: float = 3.0
+    CDC_POLL_INTERVAL_SECONDS: float = 0.4
+    CDC_RECONNECT_BACKOFF_SECONDS: float = 2.0
+    CDC_RECONNECT_MAX_BACKOFF_SECONDS: float = 30.0
+    CDC_STREAM_STALE_SECONDS: int = 15
+    CDC_MYSQL_SERVER_ID_BASE: int = 5400
+    CDC_ADS_REFRESH_ENABLED: bool = True
+    CDC_ADS_DEBOUNCE_SECONDS: float = 0.3
+    CDC_ADS_MIN_INTERVAL_SECONDS: float = 1.0
+    CDC_DBT_TIMEOUT_SECONDS: int = 120
+
     AUDIT_RETENTION_DAYS: int = 180
     APIKEY_ENABLED: bool = True
 

@@ -154,13 +154,13 @@ location / { try_files $uri $uri/ /index.html; }
 ### 2.8 调度与 worker
 
 ```bash
-cp deploy/baota/datahub-scheduler.service deploy/baota/datahub-worker.service /etc/systemd/system/
+cp deploy/baota/datahub-scheduler.service deploy/baota/datahub-worker.service deploy/baota/datahub-cdc-listener.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now datahub-scheduler datahub-worker
-systemctl is-active datahub-scheduler datahub-worker
+systemctl enable --now datahub-scheduler datahub-worker datahub-cdc-listener
+systemctl is-active datahub-scheduler datahub-worker datahub-cdc-listener
 ```
 
-无 systemd 时改用宝塔「计划任务」每分钟执行 `deploy/baota/keepalive.sh`。
+无 systemd 时改用宝塔「计划任务」每分钟执行 `deploy/baota/keepalive.sh`（已包含 `datahub-cdc-listener` 保活）。
 
 ### 2.9 前端构建
 
@@ -234,7 +234,18 @@ docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env
 docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker restart api
 ```
 - 与宝塔形态同机共存示例（`deploy/docker/.env.docker` 默认值）：`HTTP_PORT=18080`、`API_PORT=18610`、`CH_HTTP_PORT=18123`、`MINIO_PORT=19020`、`DOCKER_DATA_DIR=/opt/datahub-docker/data`，自检 `--url http://127.0.0.1:18080`。
-- 可选 Airbyte：追加 `-f deploy/docker/docker-compose.airbyte.yml`。
+- 可选实时 CDC（P1-6）：`deploy/docker/docker-compose.airbyte.yml`（Redpanda + Debezium Server，profile `cdc-mysql` / `cdc-pg`）与 `deploy/docker/docker-compose.cdc.yml`（`cdc-listener` 容器）。在仓库根目录执行：
+
+```bash
+# MySQL 源（binlog ROW）→ Redpanda topic → cdc-listener → ClickHouse ODS
+CDC_MYSQL_HOST=<源库地址> CDC_MYSQL_USER=<复制账号> CDC_MYSQL_PASSWORD=<密码> \
+CDC_MYSQL_TABLE_INCLUDE=db.table CDC_TOPIC_PREFIX=datahub \
+docker compose -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.airbyte.yml \
+  -f deploy/docker/docker-compose.cdc.yml --env-file backend/.env --profile cdc-mysql up -d
+# PostgreSQL 源（wal_level=logical）把 --profile cdc-mysql 换成 --profile cdc-pg（变量 CDC_PG_*）
+```
+
+  Debezium 配置由 `deploy/docker/debezium-mysql.properties` / `debezium-pg.properties` 挂载到容器 `/debezium/config/application.properties`，凭据经容器环境变量占位注入（不落 compose）；源库需对 Debezium 容器网络可达并具备 REPLICATION 权限，源 MySQL 建议 `binlog_format=ROW`、`binlog_row_image=FULL`。
 
 ---
 
@@ -362,3 +373,15 @@ bash scripts/make_release.sh --check    # 仅做交付物静态校验，不打�
 - 迁移：`20261225_1000_exports`（依赖 `20261225_0900_events`），创建 `export_job` 与权限点 `datahub:export:read/write` 并授权 `admin` 角色。
 - **重启纪律**：修改 `app/services/export_runner.py`、`export_service.py` 或 `worker/main.py` 后须 `sudo systemctl restart datahub-worker datahub-scheduler`；API（宝塔托管）改动只能 `kill` 8610 端口进程等宝塔自愈（`/api/v1/health/deep` 200，等待窗口 ≥180s），严禁手工 `nohup`/`setsid` 拉起或改交 systemd。
 - 排查：导出任务 `error_message` 记录失败原因；`/api/v1/exports/{id}` 查看 `attempts`/`started_at`/`finished_at`；`journalctl -u datahub-worker | grep '\[export\]'` 查看泵日志。
+
+### 实时 CDC 监听进程（P1-6）
+
+- 独立 systemd 单元 `datahub-cdc-listener`（模板 `deploy/baota/datahub-cdc-listener.service`，用户 `www`，`WorkingDirectory=/www/wwwroot/datahub/backend`，`ExecStart=/www/server/pyporject_evn/datahub/bin/python3 -m app.cdc.listener`，`Restart=always`，`TimeoutStopSec=20`）。原生形态模板为 `deploy/native/datahub-cdc-listener.service`（用户 `datahub`，`/opt/datahub`）。
+- 监听进程每 `CDC_REFRESH_JOBS_SECONDS`（默认 3s）扫描 `sync_job.mode=cdc AND enabled=true` 的任务并维护监听线程；每 5s 写心跳到 `cdc_stream_state`（`/api/v1/cdc/streams` 中 `healthy` 要求心跳滞后 ≤ `CDC_STREAM_STALE_SECONDS`，默认 15s）。
+- 迁移：`20261225_1100_cdc`（依赖 `20261225_1000_exports`）创建 `cdc_stream_state`。**该迁移为 head，执行 `alembic -c migration/alembic.ini upgrade head`。**
+- 配置项（`backend/.env` 或 `deploy/shared/.env`）：`CDC_ENABLED`（默认 true）、`CDC_REFRESH_JOBS_SECONDS`（3.0）、`CDC_POLL_INTERVAL_SECONDS`（0.4）、`CDC_RECONNECT_BACKOFF_SECONDS`（2.0）、`CDC_RECONNECT_MAX_BACKOFF_SECONDS`（30.0）、`CDC_STREAM_STALE_SECONDS`（15）、`CDC_MYSQL_SERVER_ID_BASE`（5400，实际 server_id = base + job_id % 400）、`CDC_ADS_REFRESH_ENABLED`（true）、`CDC_ADS_DEBOUNCE_SECONDS`（0.3）、`CDC_ADS_MIN_INTERVAL_SECONDS`（1.0）、`CDC_DBT_TIMEOUT_SECONDS`（120）。
+- 源库前置条件：MySQL 开启 `log_bin=ON`、`binlog_format=ROW`，账号需 `SELECT/REPLICATION SLAVE/REPLICATION CLIENT`；PostgreSQL 需 `wal_level=logical` 且账号具备 `REPLICATION`（或 superuser），首次连接会在源库创建逻辑复制 slot（`datahub_cdc_<hash>`）。ClickHouse ODS 表由监听线程按源表结构自动 `ensure_table`，源端 DELETE 走 `ALTER TABLE ... DELETE` 同步 mutation。
+- ADS：每批写入后去抖动触发 `dbt run --threads 4` 刷新 DWD/ADS，状态里可查 `last_ads_refresh_ok/at/ms/error`；`metric-engine` 未启用时跳过刷新并记录 `error`。
+- **重启纪律**：修改 `backend/app/cdc/*` 或 `backend/app/connector/builtin/*` 后执行 `sudo systemctl restart datahub-cdc-listener`；API（宝塔托管）改动只能 `kill` 8610 端口进程等宝塔自愈（`/api/v1/health/deep` 200，等待窗口 ≥180s），严禁手工 `nohup`/`setsid` 或改交 systemd。
+- 排查：`journalctl -u datahub-cdc-listener -f | grep '\[cdc\]'`；`GET /api/v1/cdc/streams/{job_key}` 看 `status/healthy/checkpoint/events_total/events_applied/deletes_applied/last_error/reconnects`；任务停用或卡死时可用 `POST /api/v1/cdc/streams/{job_key}/reset-checkpoint` 清空断点（要求任务未启用且非活跃状态，否则 409 `CDC_RUNNING`；非 cdc 任务 422 `CDC_JOB_INVALID`）。
+- 验收：`scripts/smoke_cdc.py --user smoke_admin --password ...` 与 `scripts/smoke_cdc_e2e.py --user smoke_admin --password ...`。

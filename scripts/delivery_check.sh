@@ -72,7 +72,7 @@ ok "Shell 脚本语法检查通过（$BASH_N 个）"
 
 echo "[3] 宝塔形态"
 for f in deploy/baota/rewrite.conf deploy/baota/README.md deploy/baota/datahub-scheduler.service \
-         deploy/baota/datahub-worker.service; do
+         deploy/baota/datahub-worker.service deploy/baota/datahub-cdc-listener.service; do
   [[ -s "$f" ]] && ok "$f" || bad "缺少 $f"
 done
 for pat in '/api/' '/api/ws' 'app-assets' 'try_files'; do
@@ -82,7 +82,7 @@ ok "rewrite.conf 四段关键配置齐备"
 
 echo "[4] Docker 形态"
 for f in deploy/docker/docker-compose.yml deploy/docker/Dockerfile deploy/docker/nginx.Dockerfile \
-         deploy/docker/nginx.conf deploy/docker/docker-compose.airbyte.yml; do
+         deploy/docker/nginx.conf deploy/docker/docker-compose.airbyte.yml deploy/docker/docker-compose.cdc.yml; do
   [[ -s "$f" ]] && ok "$f" || bad "缺少 $f"
 done
 if [[ $SKIP_COMPOSE -eq 0 ]] && command -v docker >/dev/null 2>&1; then
@@ -99,7 +99,7 @@ fi
 echo "[5] 原生形态"
 for f in deploy/native/install.sh deploy/native/uninstall.sh deploy/native/nginx.conf \
          deploy/native/datahub-api.service deploy/native/datahub-scheduler.service \
-         deploy/native/datahub-worker.service; do
+         deploy/native/datahub-worker.service deploy/native/datahub-cdc-listener.service; do
   [[ -s "$f" ]] && ok "$f" || bad "缺少 $f"
 done
 if command -v systemd-analyze >/dev/null 2>&1; then
@@ -144,7 +144,8 @@ for f in scripts/guard.sh scripts/check-migration-graph.py scripts/smoke.py scri
          scripts/smoke_m3.py scripts/ws_probe.py scripts/create_admin.py scripts/init_content.py \
          scripts/onboard_mes_source.py scripts/verify_m1_dbt.py scripts/smoke_cache_l2.py \
          scripts/smoke_tenant_quota.py scripts/seed_ai_models.py scripts/smoke_ai_models.py \
-         scripts/smoke_ai.py scripts/smoke_events.py scripts/smoke_exports.py; do
+         scripts/smoke_ai.py scripts/smoke_events.py scripts/smoke_exports.py \
+         scripts/smoke_cdc.py scripts/smoke_cdc_e2e.py; do
   [[ -s "$f" ]] && ok "$f" || bad "缺少 $f"
 done
 if python3 -c 'import ast,sys
@@ -152,7 +153,8 @@ for p in sys.argv[1:]:
     ast.parse(open(p, encoding="utf-8").read(), filename=p)' \
   scripts/init_content.py scripts/onboard_mes_source.py scripts/verify_m1_dbt.py \
   scripts/smoke_cache_l2.py scripts/smoke_tenant_quota.py scripts/seed_ai_models.py scripts/smoke_ai_models.py \
-  scripts/smoke_ai.py scripts/smoke_events.py scripts/smoke_exports.py 2>/dev/null; then
+  scripts/smoke_ai.py scripts/smoke_events.py scripts/smoke_exports.py \
+  scripts/smoke_cdc.py scripts/smoke_cdc_e2e.py 2>/dev/null; then
   ok "初始化/接入/验收 Python 脚本语法可编译"
 else
   bad "初始化/接入/验收 Python 脚本语法编译失败"

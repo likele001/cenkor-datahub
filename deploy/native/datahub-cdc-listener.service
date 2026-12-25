@@ -1,0 +1,21 @@
+[Unit]
+Description=Cenkor DataHub CDC Listener (P1-6)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=datahub
+Group=datahub
+WorkingDirectory=/opt/datahub/app/backend
+EnvironmentFile=/opt/datahub/app/backend/.env
+Environment=HOME=/opt/datahub/data
+Environment=PATH=/opt/datahub/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/opt/datahub/venv/bin/python3 -m app.cdc.listener
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import socket
+import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Iterator
@@ -116,6 +117,50 @@ def _decode_payload(value: Any) -> dict[str, Any]:
     return {"value": normalize_value(parsed)}
 
 
+def _plain_json_object(value: Any) -> Any:
+    """原始 JSON 解析（不做嵌套值归一化，供 Debezium envelope 识别）。"""
+    if isinstance(value, (bytes, bytearray)):
+        try:
+            text = bytes(value).decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    elif isinstance(value, str):
+        text = value
+    elif isinstance(value, (dict, list)):
+        return value
+    else:
+        return None
+    text = text.strip()
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+def _debezium_envelope(value: Any) -> tuple[str, dict[str, Any]] | None:
+    """识别 Debezium 变更事件 envelope（兼容带/不带 schema）。
+
+    返回 (op, row)：op 为 upsert / delete / truncate，row 为 after（删除取 before）。
+    非 Debezium 消息返回 None，由调用方按普通消息处理。
+    """
+    obj = _plain_json_object(value)
+    if not isinstance(obj, dict):
+        return None
+    env = obj.get("payload") if isinstance(obj.get("payload"), dict) else obj
+    op = env.get("op")
+    if op not in ("c", "r", "u", "d", "t"):
+        return None
+    if op == "t":
+        return "truncate", {}
+    if op == "d":
+        before = env.get("before")
+        return "delete", before if isinstance(before, dict) else {}
+    after = env.get("after")
+    return "upsert", after if isinstance(after, dict) else {}
+
+
 def _decode_key(value: Any) -> str:
     if value is None:
         return ""
@@ -156,8 +201,8 @@ def _as_bool(value: Any) -> bool:
 @register
 class KafkaConnector(BaseConnector):
     type_key = "kafka"
-    supported_modes = ("incremental",)
-    description = "Kafka 增量消费（按分区位点续传，JSON 消息自动展开）"
+    supported_modes = ("incremental", "cdc")
+    description = "Kafka 增量 / Debezium CDC 消费（按分区位点续传，JSON 消息自动展开）"
     max_batch_rows = 50000
 
     def __init__(self, config: dict[str, Any], secret: dict[str, Any]):
@@ -296,8 +341,10 @@ class KafkaConnector(BaseConnector):
             while time.monotonic() < deadline:
                 records = consumer.poll(timeout_ms=500, max_records=1)
                 for _, items in records.items():
-                    if items:
-                        return items[0]
+                    for item in items:
+                        # 跳过 Debezium tombstone（value=None），避免探测到空结构
+                        if getattr(item, "value", None) is not None:
+                            return item
             return None
         except ConnectorError:
             raise
@@ -310,9 +357,17 @@ class KafkaConnector(BaseConnector):
                 pass
 
     def _plan(self, record: Any) -> dict[str, Any]:
-        """根据样例消息生成列计划：payload 字段 + 元信息列。"""
+        """根据样例消息生成列计划：payload 字段 + 元信息列；兼容 Debezium envelope。"""
         used: set[str] = {name for name, _ in META_COLUMNS}
-        payload = _decode_payload(getattr(record, "value", None)) if record is not None else {}
+        payload: dict[str, Any] = {}
+        if record is not None:
+            envelope = _debezium_envelope(getattr(record, "value", None))
+            if envelope is not None:
+                payload = {
+                    str(k): normalize_value(v) for k, v in (envelope[1] or {}).items()
+                }
+            else:
+                payload = _decode_payload(getattr(record, "value", None))
         payload_map: dict[str, str] = {}
         columns: list[ColumnSpec] = []
         for key, value in payload.items():
@@ -456,6 +511,222 @@ class KafkaConnector(BaseConnector):
             raise
         except Exception as exc:  # noqa: BLE001
             raise _map_exception(exc) from exc
+
+    # ---------- CDC（Debezium envelope，P1-6） ----------
+
+    def _cdc_seek_offsets(self, table: str, cursor: dict[str, Any] | None) -> tuple[dict[str, int], dict[str, int]]:
+        raw_meta = (cursor or {}).get("meta_json") or {}
+        offsets: dict[str, int] = {}
+        if isinstance(raw_meta, dict):
+            stored = raw_meta.get("offsets")
+            if isinstance(stored, dict):
+                offsets = {str(k): int(v) for k, v in stored.items() if str(v).isdigit()}
+        return offsets, dict(offsets)
+
+    def _cdc_assign(self, consumer: Any, table: str, offsets: dict[str, int]) -> Any:
+        partitions = consumer.partitions_for_topic(table)
+        if not partitions:
+            raise ConnectorError("E_TABLE_NOT_FOUND", f"Kafka topic 不存在: {table}")
+        tps = [TopicPartition(table, p) for p in sorted(partitions)]
+        consumer.assign(tps)
+        reset = str(self.config.get("auto_offset_reset") or "earliest")
+        for tp in tps:
+            stored = offsets.get(f"{table}|{tp.partition}")
+            if stored is not None:
+                consumer.seek(tp, stored)
+            elif reset == "latest":
+                consumer.seek_to_end(tp)
+            else:
+                consumer.seek_to_beginning(tp)
+        return tps
+
+    def _build_cdc_row(
+        self,
+        plan: dict[str, Any],
+        payload_map: dict[str, str],
+        meta_key: bool,
+        record: Any,
+    ) -> tuple[str, dict[str, Any]]:
+        envelope = _debezium_envelope(getattr(record, "value", None))
+        if envelope is None:
+            return "upsert", self._build_row(plan, payload_map, meta_key, record)
+        op, raw_row = envelope
+        row: dict[str, Any] = {}
+        if meta_key:
+            row["id"] = f"{record.topic}-{record.partition}-{record.offset}"
+        for key, col in payload_map.items():
+            row[col] = normalize_value((raw_row or {}).get(key))
+        row["_topic"] = str(record.topic)
+        row["_partition"] = int(record.partition)
+        row["_offset"] = int(record.offset)
+        ts = getattr(record, "timestamp", None)
+        row["_ts"] = (
+            datetime.fromtimestamp(int(ts) / 1000, tz=timezone.utc) if ts else None
+        )
+        row["_key"] = _decode_key(getattr(record, "key", None))
+        row["_headers"] = _decode_headers(getattr(record, "headers", None))
+        for col in plan["columns"]:
+            row.setdefault(col.name, None)
+        return op, row
+
+    def extract_cdc(
+        self, table: str, cursor: dict[str, Any], batch_size: int
+    ) -> Iterator[ExtractBatch]:
+        """Debezium CDC 有限批次消费（idle_timeout 内无消息即返回，供 engine 手动运行）。"""
+        size = min(int(batch_size), self.max_batch_rows)
+        record = self._probe_record(table)
+        if record is None:
+            # topic 暂无消息：有限批次直接返回空，由监听进程下一轮再探测
+            return
+        plan = self._plan(record)
+        columns = plan["columns"]
+        payload_map = plan["payload_map"]
+        meta_key = "id" not in payload_map
+        offsets, next_offsets = self._cdc_seek_offsets(table, cursor)
+        consumer = self._new_consumer(group_id="datahub-cdc")
+        self._consumer = consumer
+        raw_idle = self.config.get("idle_timeout_sec")
+        idle_timeout = 2.0 if raw_idle in (None, "") else float(raw_idle)
+        poll_ms = int(float(self.config.get("poll_timeout_ms") or 500))
+        try:
+            self._cdc_assign(consumer, table, offsets)
+            batch_rows: list[dict[str, Any]] = []
+            batch_ops: list[str] = []
+            event_ts = 0
+            last_msg_at = time.monotonic()
+            while True:
+                try:
+                    records = consumer.poll(timeout_ms=poll_ms, max_records=size)
+                except ConnectorError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    raise _map_exception(exc) from exc
+                if not records:
+                    if time.monotonic() - last_msg_at >= idle_timeout:
+                        break
+                    continue
+                for tp, items in records.items():
+                    for item in items:
+                        next_offsets[f"{table}|{tp.partition}"] = int(item.offset) + 1
+                        last_msg_at = time.monotonic()
+                        if getattr(item, "value", None) is None:
+                            continue
+                        op, row = self._build_cdc_row(plan, payload_map, meta_key, item)
+                        if op == "truncate":
+                            continue
+                        batch_rows.append(row)
+                        batch_ops.append(op)
+                        ts = getattr(item, "timestamp", None)
+                        if ts:
+                            event_ts = int(ts)
+                        if len(batch_rows) >= size:
+                            yield ExtractBatch(
+                                table=table,
+                                columns=columns,
+                                rows=batch_rows,
+                                cursor_value=str(max(next_offsets.values()) if next_offsets else ""),
+                                ops=batch_ops,
+                                meta={"offsets": dict(next_offsets), "event_ts": event_ts},
+                            )
+                            batch_rows, batch_ops = [], []
+            if batch_rows:
+                yield ExtractBatch(
+                    table=table,
+                    columns=columns,
+                    rows=batch_rows,
+                    cursor_value=str(max(next_offsets.values()) if next_offsets else ""),
+                    ops=batch_ops,
+                    meta={"offsets": dict(next_offsets), "event_ts": event_ts},
+                )
+        except ConnectorError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise _map_exception(exc) from exc
+        finally:
+            try:
+                consumer.close()
+            except Exception:  # noqa: BLE001
+                pass
+            if self._consumer is consumer:
+                self._consumer = None
+
+    def stream_cdc(
+        self,
+        table: str,
+        cursor: dict[str, Any],
+        batch_size: int,
+        *,
+        stop_event: Any = None,
+        idle_callback: Any = None,
+    ) -> Iterator[ExtractBatch]:
+        """持续消费 Debezium topic：consumer 常驻，poll 200~500ms 批次即写即推进 offset。
+
+        新 topic（或 Debezium schema_only 尚未产生变更）在启动时没有样例消息：
+        此时先以 consumer 位点参数消费，收到第一条非 tombstone 消息时再推断列计划，
+        保证「先建任务、后发生源库变更」也能正常入 ODS。
+        """
+        stop = stop_event or threading.Event()
+        size = min(int(batch_size), self.max_batch_rows)
+        probe = self._probe_record(table)
+        plan = self._plan(probe) if probe is not None else None
+        offsets, next_offsets = self._cdc_seek_offsets(table, cursor)
+        consumer = self._new_consumer(group_id="datahub-cdc")
+        self._consumer = consumer
+        poll_ms = int(float(self.config.get("poll_timeout_ms") or 500))
+        try:
+            self._cdc_assign(consumer, table, offsets)
+            batch_rows: list[dict[str, Any]] = []
+            batch_ops: list[str] = []
+            event_ts = 0
+            last_hb = time.monotonic()
+            while not stop.is_set():
+                try:
+                    records = consumer.poll(timeout_ms=poll_ms, max_records=size)
+                except ConnectorError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    raise _map_exception(exc) from exc
+                for tp, items in (records or {}).items():
+                    for item in items:
+                        next_offsets[f"{table}|{tp.partition}"] = int(item.offset) + 1
+                        if getattr(item, "value", None) is None:
+                            continue
+                        if plan is None:
+                            plan = self._plan(item)
+                        payload_map = plan["payload_map"]
+                        meta_key = "id" not in payload_map
+                        op, row = self._build_cdc_row(plan, payload_map, meta_key, item)
+                        if op == "truncate":
+                            continue
+                        batch_rows.append(row)
+                        batch_ops.append(op)
+                        ts = getattr(item, "timestamp", None)
+                        if ts:
+                            event_ts = int(ts)
+                if batch_rows and plan is not None:
+                    yield ExtractBatch(
+                        table=table,
+                        columns=plan["columns"],
+                        rows=batch_rows,
+                        cursor_value=str(max(next_offsets.values()) if next_offsets else ""),
+                        ops=batch_ops,
+                        meta={"offsets": dict(next_offsets), "event_ts": event_ts},
+                    )
+                    batch_rows, batch_ops = [], []
+                if idle_callback is not None and time.monotonic() - last_hb >= 2.0:
+                    last_hb = time.monotonic()
+                    idle_callback()
+        except ConnectorError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise _map_exception(exc) from exc
+        finally:
+            try:
+                consumer.close()
+            except Exception:  # noqa: BLE001
+                pass
+            if self._consumer is consumer:
+                self._consumer = None
 
     def _build_row(
         self, plan: dict[str, Any], payload_map: dict[str, str], meta_key: bool, record: Any

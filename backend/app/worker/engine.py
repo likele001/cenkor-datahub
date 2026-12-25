@@ -448,7 +448,42 @@ class SyncEngine:
                                     detail["schema_drift"] = drift_report
                                 table_ready = True
                             batch_id = f"{run.trace_id}:{batch_seq:04d}"
-                            if rows:
+                            batch_ops = list(getattr(batch, "ops", []) or [])
+                            if batch_ops and any(
+                                str(op).lower() in ("delete", "d") for op in batch_ops
+                            ):
+                                from app.cdc.batch import split_batch_rows
+
+                                raw_upserts, raw_deletes = split_batch_rows(batch.rows, batch_ops)
+                                upsert_rows = [
+                                    {field_mapping.get(k, k): v for k, v in row.items()}
+                                    for row in raw_upserts
+                                ]
+                                delete_rows = [
+                                    {field_mapping.get(k, k): v for k, v in row.items()}
+                                    for row in raw_deletes
+                                ]
+                                if upsert_rows:
+                                    self._write_batch(
+                                        sink,
+                                        ch_db,
+                                        ch_table,
+                                        mapped_cols,
+                                        upsert_rows,
+                                        batch_id,
+                                        job.source_table,
+                                    )
+                                    rows_written += len(upsert_rows)
+                                if delete_rows:
+                                    key_col = field_mapping.get("id", "id")
+                                    ids = [
+                                        row.get(key_col)
+                                        for row in delete_rows
+                                        if row.get(key_col) is not None
+                                    ]
+                                    if ids:
+                                        sink.delete_by_ids(ch_db, ch_table, key_col, ids)
+                            elif rows:
                                 self._write_batch(
                                     sink, ch_db, ch_table, mapped_cols, rows, batch_id, job.source_table
                                 )

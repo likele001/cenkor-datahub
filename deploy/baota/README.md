@@ -73,6 +73,28 @@ systemctl is-active datahub-scheduler datahub-worker
 
 备选：宝塔「计划任务 → Shell 脚本」每分钟执行 `deploy/baota/keepalive.sh`（内部 `pgrep` 后拉起）。
 
+### 1.5 实时 CDC 监听进程（P1-6）
+
+`sync_job.mode=cdc` 的任务**不走 cron**（worker / scheduler 会过滤掉），由常驻进程 `datahub-cdc-listener` 统一消费：
+
+```bash
+cp deploy/baota/datahub-cdc-listener.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now datahub-cdc-listener
+systemctl is-active datahub-cdc-listener
+journalctl -u datahub-cdc-listener -n 100 --no-pager   # 每批 upserts/deletes/checkpoint/lag 日志
+```
+
+| 项 | 说明 |
+|---|---|
+| 源端前置 | MySQL：`log_bin=ON`、`binlog_format=ROW`、`binlog_row_image=FULL`；PG：`wal_level=logical`（`test_decoding` 插件随发行版自带） |
+| 断点 | `sync_cursor.meta_json`（MySQL `file/pos`、PG `lsn`、Kafka `offsets`），写 CH 成功后才推进，重放幂等不丢不重 |
+| 状态 | `cdc_stream_state` + `/api/v1/cdc/streams`；断线指数退避重连（`CDC_RECONNECT_BACKOFF_SECONDS`→`CDC_RECONNECT_MAX_BACKOFF_SECONDS`） |
+| 看板刷新 | 每批写入后去抖动触发 `dbt build` + ADS 物化刷新（`CDC_ADS_REFRESH_ENABLED=false` 可关闭，仅保 ODS 实时） |
+| 重置断点 | 先停用任务，再 `POST /api/v1/cdc/streams/{job_key}/reset-checkpoint`；运行中返回 409 `CDC_RUNNING` |
+| 运维铁律 | 归 systemd（`systemctl restart datahub-cdc-listener`），不要 `kill -9`；同日志可查 `cdc_listener` 心跳 |
+
+MySQL 账号需有 `REPLICATION SLAVE, REPLICATION CLIENT, SELECT` 权限；PG 账号需 `REPLICATION` 属性（或 superuser）。
+
 ---
 
 ## 2. 首次安装顺序（照抄即可）
@@ -170,6 +192,7 @@ bash /www/wwwroot/datahub/deploy/shared/post-deploy-check.sh --form baota --url 
 tail -f /www/wwwlogs/python/datahub/error.log        # API（宝塔 Python 项目日志）
 journalctl -u datahub-scheduler -n 100 --no-pager    # 调度
 journalctl -u datahub-worker -n 100 --no-pager       # worker
+journalctl -u datahub-cdc-listener -n 100 --no-pager # 实时 CDC
 
 # 健康
 curl -s http://127.0.0.1:8610/api/v1/health | python3 -m json.tool

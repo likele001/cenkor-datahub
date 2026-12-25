@@ -92,6 +92,7 @@ npm run check:assets   # 校验插件资源；可加 --url=http://host 做线上
 | ClickHouse 24.8 | 官方源安装 | HTTP `8123` / native `9110` |
 | MinIO | 宿主机二进制 + systemd | API `9020` / 控制台 `9021` |
 | 调度 / worker | systemd `datahub-scheduler` / `datahub-worker`（用户 `www`） | Dagster `8611` |
+| 实时 CDC 监听 | systemd `datahub-cdc-listener`（用户 `www`，P1-6） | — |
 | 前端 | 宝塔 Nginx 直接 serve `frontend/dist` | 80 / 443 |
 
 ### 部署 8 步
@@ -134,7 +135,7 @@ sudo -u www $PY ../scripts/create_admin.py --username admin    # 交互输入密
 
 **第 6 步 · API 托管 + 调度 worker**：宝塔新建 Python 项目 `datahub`（路径 `backend`、Python 3.12、
 启动方式 `uvicorn`、启动文件 `app.main:app`、端口 `8610`、运行用户 `www`、开机自启/进程守护均开启）；
-调度与 worker 按 [deploy/baota/README.md](deploy/baota/README.md) 安装 systemd unit。
+调度、worker 与实时 CDC 监听进程按 [deploy/baota/README.md](deploy/baota/README.md) 安装 systemd unit（`datahub-scheduler` / `datahub-worker` / `datahub-cdc-listener`）。
 
 > ⛔ **禁止** `kill` / `nohup` / `setsid` 手动起停 API。重启 = 面板「重启」→ 等宝塔自愈。
 > **不要加 `--workers`**：启动时会执行数据库迁移，多 worker 会并发迁移。
@@ -264,3 +265,14 @@ AI 问数支持 `rule`（默认离线规则）与 `llm`（受控 QueryIR JSON，
 - **生命周期**：文件保留 `EXPORT_RETENTION_HOURS`（默认 24h），到期由 worker 清理 MinIO 对象并置 `status=expired`；`failed`/`expired` 任务可 `POST /api/v1/exports/{id}/retry` 重排；卡在 `running` 超 `EXPORT_STALE_MINUTES` 自动回收。
 - **管理界面**：「异步导出」页（`/exports`，由 `data-service` 插件前端注册，权限 `datahub:export:read` / `datahub:export:write`）。
 - **验收**：`python scripts/smoke_exports.py --user smoke_admin --password ...`（32 项判据，含 20 万行 CSV 与在线查询 20 万行逐行比对、XLSX/Parquet、越权 403、脱敏、API Key 与过期清理）。
+
+## 实时 CDC 链路（P1-6）
+
+支持 `sync_job.mode=cdc` 的源库变更实时同步，源库单行变更 ≤10s 可在 `datahub_ods.* FINAL` 与 ADS 可查：
+
+- **宝塔 / 原生形态**：自研监听进程 `python -m app.cdc.listener`（systemd 单元 `datahub-cdc-listener`，用户 `www`，`Restart=always`）。每 3s 扫描已启用 `mode=cdc` 的任务并维持每任务一个监听线程（PG advisory lock 防多实例重复消费）；MySQL 源用 `pymysqlreplication` 读取 binlog ROW 事件，PostgreSQL 源用 `test_decoding` 逻辑复制，按事件边界成批写入 ClickHouse ODS（INSERT/UPDATE 走 ReplacingMergeTree，DELETE 走 `ALTER TABLE ... DELETE` 同步 mutation），断线自动指数退避重连并按已保存位点续传（不丢不重）。
+- **Docker 形态**：`deploy/docker/docker-compose.airbyte.yml` 提供 Redpanda（Kafka 兼容）+ Debezium Server（profile `cdc-mysql` / `cdc-pg`），把 binlog/WAL 变更以 Debezium envelope 写入 topic `<CDC_TOPIC_PREFIX>.<db>.<table>`；叠加 `deploy/docker/docker-compose.cdc.yml` 运行 `cdc-listener` 容器，用 Kafka 数据源（`source_table` = topic 名）消费写入 ODS。
+- **配置与监控**：数据源详情页新增「实时 CDC 监控」卡片（状态、事件数、延迟、重连次数、实时/断点、看板刷新、启用/停用/重置断点）与「新建同步任务」表单（`mode=cdc` 时禁用 cron）；`GET /api/v1/cdc/streams`、`GET /api/v1/cdc/streams/{job_key}`、`POST /api/v1/cdc/streams/{job_key}/reset-checkpoint`。
+- **ADS 刷新**：监听进程每批写入后去抖动（默认 0.3s，最小间隔 1s）触发 `dbt run` 刷新 DWD/ADS，并在流状态里记录 `last_ads_refresh_ok/at/ms/error`。
+- **配置项**：`CDC_ENABLED`、`CDC_REFRESH_JOBS_SECONDS`、`CDC_POLL_INTERVAL_SECONDS`、`CDC_RECONNECT_BACKOFF_SECONDS`、`CDC_RECONNECT_MAX_BACKOFF_SECONDS`、`CDC_STREAM_STALE_SECONDS`、`CDC_MYSQL_SERVER_ID_BASE`、`CDC_ADS_REFRESH_ENABLED`、`CDC_ADS_DEBOUNCE_SECONDS`、`CDC_ADS_MIN_INTERVAL_SECONDS`、`CDC_DBT_TIMEOUT_SECONDS`（见 `backend/.env.example`）。
+- **验收**：`scripts/smoke_cdc.py`（32 项：状态机/API/错误码/审计/清理）与 `scripts/smoke_cdc_e2e.py`（16 项：源库 INSERT/UPDATE/DELETE ≤10s 落 ODS FINAL 与 ADS、断线重连不丢不重、ADS 回落基线）；单测 `backend/tests/test_cdc.py`。

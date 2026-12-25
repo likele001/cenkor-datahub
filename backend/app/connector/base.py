@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Iterator, Sequence
+import threading
+from typing import Any, Callable, Iterator, Sequence
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,8 @@ class ExtractBatch:
     rows: list[dict[str, Any]]
     cursor_value: str = ""  # 本批结束时的游标值
     meta: dict[str, Any] = field(default_factory=dict)  # binlog file/pos、分页 token
+    #: 与 rows 等长的行级操作：upsert / delete；缺省或空表示全部 upsert（兼容 full/incremental）
+    ops: list[str] = field(default_factory=list)
 
 
 class ConnectorError(Exception):
@@ -88,6 +91,44 @@ class BaseConnector(ABC):
     ) -> Iterator[ExtractBatch]:
         """CDC 抽取：默认不支持，由支持 CDC 的连接器覆写。"""
         raise ConnectorError("E_UNSUPPORTED_MODE", f"{self.type_key} 不支持 cdc")
+
+    def cdc_initial_checkpoint(self, table: str) -> dict[str, Any]:
+        """返回 CDC 首次启动时的起始断点（默认空 = 由连接器按自身默认策略决定）。
+
+        MySQL 默认返回当前 binlog 末位（只捕获任务创建后的变更，避免重放历史）；
+        PostgreSQL 返回当前 WAL LSN；Kafka 返回空（按 auto_offset_reset 决定）。
+        """
+        return {}
+
+    def stream_cdc(
+        self,
+        table: str,
+        cursor: dict[str, Any],
+        batch_size: int,
+        *,
+        stop_event: threading.Event | None = None,
+        idle_callback: Callable[[], None] | None = None,
+    ) -> Iterator[ExtractBatch]:
+        """持续 CDC 流（P1-6）：默认循环调用 extract_cdc，空闲时按轮询间隔休眠。
+
+        cursor 为调用方持有的可变 dict，消费方每写入一批 ODS 后更新 cursor["meta_json"]，
+        下一轮 extract_cdc 即从新断点继续；连接/协议异常向上抛出，由监听进程退避重连。
+        """
+        stop = stop_event or threading.Event()
+        poll = max(0.05, float(self.config.get("cdc_poll_interval_sec", 0.4) or 0.4))
+        while not stop.is_set():
+            produced = False
+            for batch in self.extract_cdc(table, cursor, batch_size):
+                produced = True
+                yield batch
+                if stop.is_set():
+                    break
+            if stop.is_set():
+                break
+            if not produced:
+                if idle_callback is not None:
+                    idle_callback()
+                stop.wait(poll)
 
     # ---------- 游标 ----------
     def cursor_keys(self) -> list[str]:

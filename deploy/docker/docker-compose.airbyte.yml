@@ -1,14 +1,104 @@
-# 可选叠加：仅 Docker 形态（11 篇第 3 节）
-# 用法：docker compose -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.airbyte.yml --env-file backend/.env up -d
-# 说明：Airbyte 官方完整栈包含 server/worker/scheduler/db 等多个服务，生产建议直接复用官方 compose 并仅暴露 127.0.0.1:8000；
-#       此处保留单服务占位，便于在 DataHub 网络中引用 http://airbyte:8000。
+# 可选叠加：Docker 形态实时 CDC（P1-6，见 11 篇第 3 节）
+# 组成：Redpanda（Kafka 兼容，单容器零 ZooKeeper）+ Debezium Server（MySQL / PostgreSQL 源连接器，按 profile 二选一）
+#
+# 用法（在仓库根目录执行）：
+#   # MySQL 源（binlog ROW）：把源库变更写入 Redpanda topic，再由 cdc-listener 写 CH ODS
+#   docker compose -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.airbyte.yml \
+#     -f deploy/docker/docker-compose.cdc.yml --env-file backend/.env --profile cdc-mysql up -d
+#   # PostgreSQL 源（wal_level=logical，pgoutput）
+#   docker compose -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.airbyte.yml \
+#     -f deploy/docker/docker-compose.cdc.yml --env-file backend/.env --profile cdc-pg up -d
+#
+# 说明：
+# - Redpanda Kafka API：容器内 redpanda:9092，宿主机 127.0.0.1:${REDPANDA_KAFKA_PORT:-19092}；
+# - Debezium Server topic 默认命名 <CDC_TOPIC_PREFIX>.<表>，与 sync_job.source_table 对齐后即可被 KafkaConnector(cdc) 消费；
+# - 源库账号需 REPLICATION 权限（MySQL：REPLICATION SLAVE/CLIENT + SELECT；PG：REPLICATION 或 superuser）；
+# - 凭据只通过 backend/.env（CDC_MYSQL_* / CDC_PG_*）注入，compose 文件不落明文密码。
 services:
-  airbyte:
-    image: airbyte/server:latest
-    container_name: datahub-airbyte
-    profiles: ["airbyte"]
+  redpanda:
+    image: ${REDPANDA_IMAGE:-redpandadata/redpanda:v24.2.18}
+    container_name: datahub-redpanda
+    command:
+      - redpanda
+      - start
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://redpanda:9092,external://127.0.0.1:${REDPANDA_KAFKA_PORT:-19092}
+      - --rpc-addr
+      - redpanda:33145
+      - --advertise-rpc-addr
+      - redpanda:33145
+      - --mode
+      - dev-container
+      - --smp
+      - "1"
+      - --memory
+      - 1G
+      - --overprovisioned
+      - --reserve-memory
+      - 0M
+      - --node-id
+      - "0"
+      - --check=false
+      - --default-log-level=info
     environment:
       TZ: ${TZ:-Asia/Shanghai}
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${REDPANDA_KAFKA_PORT:-19092}:19092"
+      - "127.0.0.1:${REDPANDA_ADMIN_PORT:-19644}:9644"
+    volumes:
+      - "${DOCKER_DATA_DIR:-../../data/docker}/redpanda:/var/lib/redpanda/data"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  debezium-mysql:
+    image: ${DEBEZIUM_IMAGE:-quay.io/debezium/server:3.0.0.Final}
+    container_name: datahub-debezium-mysql
+    profiles: ["cdc-mysql"]
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      # properties 文件内用 ${ENV:default} 占位，这里注入实际值（来自 backend/.env，不落 compose）
+      CDC_MYSQL_HOST: ${CDC_MYSQL_HOST:-host.docker.internal}
+      CDC_MYSQL_PORT: ${CDC_MYSQL_PORT:-3306}
+      CDC_MYSQL_USER: ${CDC_MYSQL_USER:-datahub_ro}
+      CDC_MYSQL_PASSWORD: ${CDC_MYSQL_PASSWORD:-change_me}
+      CDC_MYSQL_SERVER_ID: ${CDC_MYSQL_SERVER_ID:-184054}
+      CDC_TOPIC_PREFIX: ${CDC_TOPIC_PREFIX:-datahub}
+      CDC_MYSQL_TABLE_INCLUDE: ${CDC_MYSQL_TABLE_INCLUDE:-datahub_demo.orders}
+    volumes:
+      - "${DOCKER_DATA_DIR:-../../data/docker}/debezium-mysql:/debezium/data"
+      - "./debezium-mysql.properties:/debezium/config/application.properties:ro"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - redpanda
+    restart: unless-stopped
+
+  debezium-pg:
+    image: ${DEBEZIUM_IMAGE:-quay.io/debezium/server:3.0.0.Final}
+    container_name: datahub-debezium-pg
+    profiles: ["cdc-pg"]
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      CDC_PG_HOST: ${CDC_PG_HOST:-host.docker.internal}
+      CDC_PG_PORT: ${CDC_PG_PORT:-5432}
+      CDC_PG_USER: ${CDC_PG_USER:-datahub_ro}
+      CDC_PG_PASSWORD: ${CDC_PG_PASSWORD:-change_me}
+      CDC_PG_DBNAME: ${CDC_PG_DBNAME:-datahub_demo}
+      CDC_PG_SLOT: ${CDC_PG_SLOT:-datahub_cdc}
+      CDC_PG_PUBLICATION: ${CDC_PG_PUBLICATION:-datahub_cdc_pub}
+      CDC_TOPIC_PREFIX: ${CDC_TOPIC_PREFIX:-datahub}
+      CDC_PG_TABLE_INCLUDE: ${CDC_PG_TABLE_INCLUDE:-public.orders}
+    volumes:
+      - "${DOCKER_DATA_DIR:-../../data/docker}/debezium-pg:/debezium/data"
+      - "./debezium-pg.properties:/debezium/config/application.properties:ro"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - redpanda
     restart: unless-stopped

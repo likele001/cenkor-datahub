@@ -59,12 +59,12 @@ fi
 
 chown -R "$RUN_USER:$RUN_USER" "$DATA_DIR"
 
-for unit in datahub-api datahub-scheduler datahub-worker; do
+for unit in datahub-api datahub-scheduler datahub-worker datahub-cdc-listener; do
   sed "s#/opt/datahub#${DATA_DIR}#g" "$APP_DIR/deploy/native/${unit}.service" \
     > "/etc/systemd/system/${unit}.service"
 done
 systemctl daemon-reload
-systemctl enable --now datahub-api datahub-scheduler datahub-worker
+systemctl enable --now datahub-api datahub-scheduler datahub-worker datahub-cdc-listener
 
 if [[ -d /etc/nginx/conf.d ]]; then
   sed "s#/opt/datahub#${DATA_DIR}#g" "$APP_DIR/deploy/native/nginx.conf" \

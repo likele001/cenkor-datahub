@@ -20,10 +20,11 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
-systemctl disable --now datahub-api datahub-scheduler datahub-worker 2>/dev/null || true
+systemctl disable --now datahub-api datahub-scheduler datahub-worker datahub-cdc-listener 2>/dev/null || true
 rm -f /etc/systemd/system/datahub-api.service \
       /etc/systemd/system/datahub-scheduler.service \
-      /etc/systemd/system/datahub-worker.service
+      /etc/systemd/system/datahub-worker.service \
+      /etc/systemd/system/datahub-cdc-listener.service
 systemctl daemon-reload
 
 if [[ -f /etc/nginx/conf.d/datahub.conf ]]; then

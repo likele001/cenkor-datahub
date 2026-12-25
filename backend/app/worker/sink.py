@@ -40,6 +40,18 @@ def _lit(value: str) -> str:
     return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def _sql_lit(value: Any) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, datetime):
+        return _lit(value.isoformat(sep=" "))
+    return _lit(str(value))
+
+
 def _unwrap_ch_type(ch_type: str) -> str:
     t = (ch_type or "").strip()
     for _ in range(4):
@@ -259,6 +271,35 @@ class OdsSink:
             raise
         except Exception as exc:  # noqa: BLE001
             raise ConnectorError("E_SINK_WRITE_FAILED", f"ClickHouse 写入失败: {exc}", retryable=True) from exc
+
+    def delete_by_ids(
+        self, db: str, table: str, key_column: str, values: list[Any]
+    ) -> int:
+        """按主键删除 ODS 行（CDC delete 事件）；同步 mutation 保证 FINAL 立即可见。
+
+        正常更新通过 ReplacingMergeTree 去重；仅源端 DELETE 走本方法。
+        返回尝试删除的键数量。
+        """
+        clean = [v for v in values if v is not None]
+        if not clean:
+            return 0
+        if not _IDENT_RE.match(key_column or ""):
+            raise ConnectorError("E_SCHEMA_DRIFT", f"非法删除键列: {key_column}")
+        unique = list(dict.fromkeys(clean))
+        qdb, qtbl, qkey = _q(db), _q(table), _q(key_column)
+        for idx in range(0, len(unique), 500):
+            chunk = unique[idx : idx + 500]
+            cond = ", ".join(_sql_lit(v) for v in chunk)
+            try:
+                self.client.command(
+                    f"ALTER TABLE {qdb}.{qtbl} DELETE WHERE {qkey} IN ({cond}) "
+                    "SETTINGS mutations_sync = 1"
+                )
+            except Exception as exc:  # noqa: BLE001
+                raise ConnectorError(
+                    "E_SINK_WRITE_FAILED", f"ClickHouse 删除失败: {exc}", retryable=True
+                ) from exc
+        return len(unique)
 
     def delete_batch(self, db: str, table: str, batch_id: str) -> None:
         """删除某批已写入部分（失败重试后的兜底清理）。"""

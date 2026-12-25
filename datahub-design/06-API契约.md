@@ -502,3 +502,19 @@ API Key 校验：`key_prefix` 查 `app_api_key` → `sha256(完整 key)` 比对 
 **状态机**：`pending` → `running` → `succeeded` / `failed`；`succeeded` 到期后由 worker 清理对象转 `expired`。每用户排队/执行中任务上限 `EXPORT_MAX_ACTIVE_PER_USER`（默认 5）。
 
 **错误码**：`EXPORT_FORMAT_INVALID`（422）、`EXPORT_TARGET_INVALID`（422）、`EXPORT_LIMIT_INVALID`（422）、`EXPORT_BUSY`（429）、`EXPORT_NOT_READY`（422）、`EXPORT_RETRY_STATE`（422）、`EXPORT_FORBIDDEN`（403）、`EXPORT_LINK_USED`（410）、`EXPORT_LINK_EXPIRED`（410）、`EXPORT_FILE_EXPIRED`（410）、`EXPORT_FILE_GONE`（410）、`EXPORT_OWNER_DISABLED`（403）、`EXPORT_QUERY_INVALID`（422）、`SCOPE_DIMENSION_MISSING`（403）、`NOT_FOUND`（404）。
+
+## 实时 CDC 链路（P1-6）
+
+权限：`datahub:source:read`（查询流状态）、`datahub:source:write`（重置断点、创建/修改 `mode=cdc` 同步任务）；统一返回壳 `{code:0, data:...}`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/cdc/streams` | 流状态列表，支持 `source_key` / `status` 过滤；返回 `{items, summary}`，`summary` 含 `total/running/reconnecting/stopped/error/healthy` 计数 |
+| GET | `/api/v1/cdc/streams/{job_key}` | 单个 CDC 任务流状态（含 `job_key/job_name/source_key/source_type/mode/enabled/transport`、`state{status,healthy,checkpoint,has_checkpoint,events_total,events_applied,deletes_applied,last_event_at,last_batch_at,last_heartbeat_at,heartbeat_age_seconds,lag_seconds,reconnects,last_error,started_at,updated_at,last_ads_refresh_at,last_ads_refresh_ok,last_ads_refresh_ms,last_ads_refresh_error}`）；非 CDC 任务 422 `CDC_JOB_INVALID` |
+| POST | `/api/v1/cdc/streams/{job_key}/reset-checkpoint` | 重置断点（清空 `cdc_stream_state` 的 checkpoint 与计数，审计 `job.cdc.reset_checkpoint`）；非 cdc 任务 422 `CDC_JOB_INVALID`；任务 `enabled=true` 或状态活跃 409 `CDC_RUNNING`；不存在 404 |
+
+**状态机**：`pending`（未启动）→ `running`（监听中，心跳 ≤15s 视为 `healthy=true`）⇄ `reconnecting`（连接中断，指数退避 2s→30s 重连，`reconnects+1`）→ `stopped`（任务停用或线程退出）；`last_error` 记录最近一次错误。
+
+**写入语义**：INSERT/UPDATE 走 ReplacingMergeTree（`datahub_ods.* FINAL` 立即可查）；源端 DELETE 通过 `ALTER TABLE ... DELETE ... SETTINGS mutations_sync=1` 同步删除。每批落库后按去抖动刷新 ADS（`last_ads_refresh_ok/at/ms/error`）。
+
+**错误码**：`CDC_JOB_INVALID`（非 `mode=cdc` 任务，422）、`CDC_RUNNING`（任务启用中或流活跃不可重置断点，409）、`NOT_FOUND`（404）、`FORBIDDEN`（无权限，403）。

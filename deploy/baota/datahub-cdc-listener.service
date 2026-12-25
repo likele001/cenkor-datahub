@@ -1,0 +1,20 @@
+[Unit]
+Description=Cenkor DataHub CDC Listener (P1-6)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/datahub/backend
+EnvironmentFile=/www/wwwroot/datahub/backend/.env
+Environment=HOME=/www/wwwroot/datahub/data
+Environment=PATH=/www/server/pyporject_evn/datahub/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/www/server/pyporject_evn/datahub/bin/python3 -m app.cdc.listener
+Restart=always
+RestartSec=5
+# 停止时给进程留出保存断点/释放 advisory lock 的时间（SIGTERM 后优雅退出）
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

@@ -17,6 +17,7 @@ from app.api.v1 import (
     audit_logs,
     auth,
     catalog,
+    cdc,
     dashboards,
     data_service,
     datasets,
@@ -197,6 +198,7 @@ app.include_router(sync_alerts.router, prefix="/api/v1")
 app.include_router(notify_channels.router, prefix="/api/v1")
 app.include_router(events.router, prefix="/api/v1")
 app.include_router(exports.router, prefix="/api/v1")
+app.include_router(cdc.router, prefix="/api/v1")
 app.include_router(search.router, prefix="/api/v1")
 app.include_router(extensions.router, prefix="/api/v1")
 app.include_router(market.router, prefix="/api/v1")

@@ -46,6 +46,34 @@ def _map_exception(exc: Exception) -> ConnectorError:
     return ConnectorError("E_CONN_REFUSED", f"MySQL 错误: {msg}", retryable=True)
 
 
+def _remap_binlog_values(
+    values: dict[str, Any], columns: list[ColumnSpec]
+) -> dict[str, Any]:
+    """把 binlog 事件里的 UNKNOWN_COL{i} 按列序号还原为真实列名。
+
+    当源库 `binlog_row_metadata=MINIMAL`（MySQL 默认）时，pymysql-replication
+    拿不到列名，只能给出 UNKNOWN_COL0..N；TableMapEvent 的列顺序与
+    information_schema.columns 的 ordinal_position 一致，这里按 discover_schema
+    的顺序做位置映射，无需修改源库 binlog 配置。
+    """
+    if not values:
+        return values
+    keys = list(values.keys())
+    if not all(str(k).startswith("UNKNOWN_COL") for k in keys):
+        return values
+
+    def _idx(key: Any) -> int:
+        try:
+            return int(str(key).rsplit("COL", 1)[-1])
+        except (ValueError, IndexError):
+            return 0
+
+    ordered = [values[k] for k in sorted(keys, key=_idx)]
+    if len(ordered) > len(columns):
+        return values
+    return {columns[i].name: ordered[i] for i in range(len(ordered))}
+
+
 @register
 class MySQLConnector(BaseConnector):
     type_key = "mysql"
@@ -248,16 +276,53 @@ class MySQLConnector(BaseConnector):
         finally:
             conn.close()
 
+    def cdc_initial_checkpoint(self, table: str) -> dict[str, Any]:
+        """首次启动取当前 binlog 末位（默认只捕获任务创建后的变更）；earliest 则从头读。"""
+        start_from = str(self.config.get("cdc_start_from") or "latest").lower()
+        if start_from == "earliest":
+            return {}
+        return self._master_status()
+
+    def _master_status(self) -> dict[str, Any]:
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                try:
+                    cur.execute("SHOW MASTER STATUS")
+                except Exception:  # noqa: BLE001 - MySQL 8.4+ 改名 SHOW BINARY LOG STATUS
+                    cur.execute("SHOW BINARY LOG STATUS")
+                row = cur.fetchone()
+        except Exception as exc:  # noqa: BLE001
+            raise ConnectorError(
+                "E_CONFIG_INVALID",
+                f"读取 MySQL binlog 位点失败（需要 binlog 开启及 REPLICATION CLIENT 权限）: {exc}",
+            ) from exc
+        finally:
+            conn.close()
+        if not row:
+            raise ConnectorError(
+                "E_CONFIG_INVALID",
+                "MySQL 未开启 binlog（SHOW MASTER STATUS 为空），无法启用 cdc 模式",
+            )
+        return {"file": str(row[0]), "pos": int(row[1])}
+
     def extract_cdc(
         self, table: str, cursor: dict[str, Any], batch_size: int
     ) -> Iterator[ExtractBatch]:
-        """binlog 轮询：按 sync_cursor.meta_json={file,pos} 续传，只解码写/更新事件。"""
+        """binlog 增量读取：按 sync_cursor.meta_json={file,pos} 续传，解码写/更新/删除事件。
+
+        - insert/update 输出 after image 且 op=upsert；
+        - delete 输出 before image 且 op=delete（由监听进程按主键从 ODS 删除）；
+        - meta.event_ts 记录最后事件时间戳（秒），用于计算端到端延迟。
+        """
         cfg = self.config
-        if not cfg.get("server_id"):
-            raise ConnectorError("E_CONFIG_INVALID", "mysql cdc 需要配置 server_id")
         try:
             from pymysqlreplication import BinLogStreamReader
-            from pymysqlreplication.row_event import UpdateRowsEvent, WriteRowsEvent
+            from pymysqlreplication.row_event import (
+                DeleteRowsEvent,
+                UpdateRowsEvent,
+                WriteRowsEvent,
+            )
         except ImportError as exc:
             raise ConnectorError("E_CONFIG_INVALID", "未安装 mysql-replication 依赖") from exc
         size = min(int(batch_size), self.max_batch_rows)
@@ -271,46 +336,86 @@ class MySQLConnector(BaseConnector):
                 "passwd": self.secret.get("password", ""),
                 "charset": cfg.get("charset", "utf8mb4"),
             },
-            "server_id": int(cfg["server_id"]),
+            "server_id": int(cfg.get("server_id") or 5401),
             "blocking": False,
             "resume_stream": True,
-            "only_events": [WriteRowsEvent, UpdateRowsEvent],
+            "only_events": [WriteRowsEvent, UpdateRowsEvent, DeleteRowsEvent],
             "only_tables": [table],
             "only_schemas": [cfg["database"]],
         }
         if meta.get("file") and meta.get("pos"):
             stream_kwargs["log_file"] = meta["file"]
             stream_kwargs["log_pos"] = int(meta["pos"])
+        elif str(cfg.get("cdc_start_from") or "latest").lower() != "earliest":
+            pos = self._master_status()
+            stream_kwargs["log_file"] = pos["file"]
+            stream_kwargs["log_pos"] = pos["pos"]
         try:
             stream = BinLogStreamReader(**stream_kwargs)
         except Exception as exc:  # noqa: BLE001
             raise _map_exception(exc) from exc
         batch: list[dict[str, Any]] = []
+        ops: list[str] = []
+        last_ts = 0
         try:
             for event in stream:
-                for row in event.rows:
-                    values = row.get("values") or row.get("after_values") or {}
-                    batch.append({k: normalize_value(v) for k, v in values.items()})
-                    if len(batch) >= size:
-                        yield ExtractBatch(
-                            table=table,
-                            columns=columns,
-                            rows=batch,
-                            cursor_value="",
-                            meta={"file": stream.log_file, "pos": stream.log_pos},
-                        )
-                        batch = []
+                ts = int(getattr(event, "timestamp", 0) or 0)
+                if ts > 0:
+                    last_ts = ts
+                is_delete = isinstance(event, DeleteRowsEvent)
+                is_update = isinstance(event, UpdateRowsEvent)
+                for row in getattr(event, "rows", None) or []:
+                    if is_delete:
+                        values = row.get("before_values") or row.get("values") or {}
+                        op = "delete"
+                    elif is_update:
+                        values = row.get("after_values") or row.get("values") or {}
+                        op = "upsert"
+                    else:
+                        values = row.get("values") or row.get("after_values") or {}
+                        op = "upsert"
+                    batch.append(
+                        {
+                            k: normalize_value(v)
+                            for k, v in _remap_binlog_values(values, columns).items()
+                        }
+                    )
+                    ops.append(op)
+                # 仅在事件边界产出批次：同一 binlog 事件内的行共享一个位点，
+                # 若在事件中途切批后崩溃，断点已越过该事件会丢掉事件剩余行。
+                if batch and len(batch) >= size:
+                    yield ExtractBatch(
+                        table=table,
+                        columns=columns,
+                        rows=batch,
+                        cursor_value="",
+                        ops=ops,
+                        meta={
+                            "file": str(stream.log_file or ""),
+                            "pos": int(stream.log_pos or 0),
+                            "event_ts": last_ts,
+                        },
+                    )
+                    batch, ops = [], []
             if batch:
                 yield ExtractBatch(
                     table=table,
                     columns=columns,
                     rows=batch,
                     cursor_value="",
-                    meta={"file": stream.log_file, "pos": stream.log_pos},
+                    ops=ops,
+                    meta={
+                        "file": str(stream.log_file or ""),
+                        "pos": int(stream.log_pos or 0),
+                        "event_ts": last_ts,
+                    },
                 )
         except ConnectorError:
             raise
         except Exception as exc:  # noqa: BLE001
             raise _map_exception(exc) from exc
         finally:
-            stream.close()
+            try:
+                stream.close()
+            except Exception:  # noqa: BLE001
+                pass

@@ -1,6 +1,8 @@
 """PostgreSQL 连接器：full / incremental / cdc（首版 CDC 走增量轮询）。"""
 from __future__ import annotations
 
+import hashlib
+import logging
 import re
 import time
 from datetime import date, datetime
@@ -12,7 +14,92 @@ from app.connector.base import BaseConnector, ColumnSpec, ConnectorError, Extrac
 from app.connector.registry import register
 from app.connector.typemap import normalize_value, pg_to_clickhouse
 
+logger = logging.getLogger("datahub.connector.postgres")
 _IDENT_RE = re.compile(r"^[A-Za-z0-9_$]+$")
+_SLOT_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+_TABLE_LINE_RE = re.compile(r"^table (.+?): (INSERT|UPDATE|DELETE): (.*)$")
+_COL_ASSIGN_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\[([^\]]+)\]:(NULL|'(?:[^']|'')*'|[^\s]+)")
+_LSN_RE = re.compile(r"^([0-9A-Fa-f]+)/([0-9A-Fa-f]+)$")
+
+
+def lsn_to_int(lsn: str | None) -> int:
+    if not lsn:
+        return 0
+    m = _LSN_RE.match(str(lsn).strip())
+    if not m:
+        return 0
+    return (int(m.group(1), 16) << 32) | int(m.group(2), 16)
+
+
+def int_to_lsn(value: int) -> str:
+    value = max(0, int(value))
+    return f"{value >> 32:X}/{(value & 0xFFFFFFFF):X}"
+
+
+def _unquote_ident(raw: str) -> str:
+    text = (raw or "").strip()
+    if len(text) >= 2 and text.startswith('"') and text.endswith('"'):
+        text = text[1:-1].replace('""', '"')
+    return text
+
+
+def _normalize_table_name(raw: str) -> str:
+    text = (raw or "").strip()
+    if "." not in text:
+        return _unquote_ident(text)
+    schema_part, table_part = text.split(".", 1)
+    return f"{_unquote_ident(schema_part)}.{_unquote_ident(table_part)}"
+
+
+def _convert_decoding_value(raw: str, typ: str) -> Any:
+    if raw == "NULL":
+        return None
+    if raw.startswith("'") and raw.endswith("'"):
+        return raw[1:-1].replace("''", "'")
+    low = (typ or "").lower()
+    try:
+        if "int" in low or low in ("oid", "smallserial", "serial", "bigserial"):
+            return int(raw)
+        if any(k in low for k in ("numeric", "decimal", "real", "double", "float")):
+            return float(raw)
+        if low in ("boolean", "bool"):
+            return raw.lower() in ("t", "true", "1", "yes")
+    except ValueError:
+        return raw
+    return raw
+
+
+def _parse_decoding_columns(payload: str) -> dict[str, Any]:
+    row: dict[str, Any] = {}
+    for match in _COL_ASSIGN_RE.finditer(payload or ""):
+        name, typ, raw = match.group(1), match.group(2), match.group(3)
+        row[name] = _convert_decoding_value(raw, typ)
+    return row
+
+
+def parse_test_decoding_line(data: str) -> tuple[str, str, dict[str, Any]] | None:
+    """解析 PostgreSQL `test_decoding` 输出行。
+
+    返回 (schema.table, op, row)，op 为 upsert / delete；BEGIN/COMMIT 等控制行返回 None。
+    """
+    match = _TABLE_LINE_RE.match((data or "").strip())
+    if not match:
+        return None
+    table = _normalize_table_name(match.group(1))
+    raw_op = match.group(2)
+    rest = match.group(3).strip()
+    if raw_op == "DELETE":
+        if rest.startswith("old-key: "):
+            rest = rest[len("old-key: ") :]
+        return table, "delete", _parse_decoding_columns(rest)
+    if raw_op == "UPDATE":
+        idx = rest.find("new-tuple: ")
+        if idx >= 0:
+            rest = rest[idx + len("new-tuple: ") :]
+        elif rest.startswith("old-key: "):
+            rest = rest[len("old-key: ") :]
+        return table, "upsert", _parse_decoding_columns(rest)
+    return table, "upsert", _parse_decoding_columns(rest)
 
 
 def _quote_ident(name: str) -> str:
@@ -222,8 +309,167 @@ class PostgresConnector(BaseConnector):
         finally:
             conn.close()
 
+    def _slot_name(self) -> str:
+        raw = str(self.config.get("slot_name") or "").strip().lower()
+        if raw:
+            if not _SLOT_RE.match(raw):
+                raise ConnectorError("E_CONFIG_INVALID", f"PG CDC slot_name 非法：{raw}")
+            return raw
+        seed = f"{self.config.get('database','')}.{self._schema}.{self.config.get('cdc_table_hint','')}"
+        digest = hashlib.md5(seed.encode("utf-8")).hexdigest()[:10]
+        return f"datahub_cdc_{digest}"
+
+    def _check_wal_level(self, cur: Any) -> str:
+        cur.execute("SHOW wal_level")
+        row = cur.fetchone()
+        level = str(row[0]) if row else ""
+        if level != "logical":
+            raise ConnectorError(
+                "E_CONFIG_INVALID",
+                f"PostgreSQL CDC 需要源库 wal_level=logical（当前 {level}），请修改 postgresql.conf 并重启源库后重试",
+            )
+        return level
+
+    def cdc_initial_checkpoint(self, table: str) -> dict[str, Any]:
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                self._check_wal_level(cur)
+                cur.execute("SELECT pg_current_wal_lsn()::text")
+                row = cur.fetchone()
+                return {"lsn": str(row[0]) if row else ""}
+        except ConnectorError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise _map_exception(exc) from exc
+        finally:
+            conn.close()
+
+    def _ensure_slot(self, cur: Any, slot: str, table: str) -> None:
+        cur.execute("SELECT 1 FROM pg_replication_slots WHERE slot_name = %s", (slot,))
+        if cur.fetchone() is not None:
+            return
+        try:
+            cur.execute("SELECT pg_create_logical_replication_slot(%s, 'test_decoding')", (slot,))
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc)
+            if "wal_level" in msg or "logical" in msg.lower():
+                raise ConnectorError(
+                    "E_CONFIG_INVALID",
+                    f"创建 PostgreSQL 逻辑复制槽失败（需 wal_level=logical 且账号具备 REPLICATION 权限）: {msg}",
+                ) from exc
+            raise ConnectorError(
+                "E_PERMISSION_DENIED",
+                f"创建 PostgreSQL 逻辑复制槽失败（表 {table}）: {msg}",
+            ) from exc
+
+    def _advance_slot(self, slot: str, lsn: str) -> None:
+        if not lsn:
+            return
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT pg_replication_slot_advance(%s, %s::pg_lsn)", (slot, lsn))
+        except Exception as exc:  # noqa: BLE001 - 推进失败不丢数据，下轮按断点去重后重试
+            logger.warning("[postgres-cdc] 推进复制槽 %s 到 %s 失败: %s", slot, lsn, exc)
+        finally:
+            conn.close()
+
     def extract_cdc(
         self, table: str, cursor: dict[str, Any], batch_size: int
     ) -> Iterator[ExtractBatch]:
-        """首版 CDC 走增量轮询；逻辑复制（pgoutput）由 cdc_enabled 开关预留。"""
-        return self.extract_incremental(table, cursor, batch_size)
+        """PostgreSQL 逻辑复制（test_decoding）：peek 读取 → 消费方写 ODS → 生成器恢复后推进复制槽。
+
+        断点存于 sync_cursor.meta_json={"lsn": "X/Y"}；重复事件按 LSN <= 断点跳过，
+        崩溃重放不会丢数据，ODS 侧由 ReplacingMergeTree + FINAL 去重。
+        """
+        cfg = self.config
+        self.config.setdefault("cdc_table_hint", table)
+        slot = self._slot_name()
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                self._check_wal_level(cur)
+                self._ensure_slot(cur, slot, table)
+                meta = (cursor or {}).get("meta_json") or {}
+                last_lsn = str(meta.get("lsn") or "").strip()
+                last_int = lsn_to_int(last_lsn)
+                limit = max(1000, min(int(batch_size) * 4, 50000))
+                cur.execute(
+                    "SELECT lsn::text, xid::text, data FROM pg_logical_slot_peek_changes(%s, NULL, %s)",
+                    (slot, limit),
+                )
+                changes = cur.fetchall()
+        except ConnectorError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc)
+            if "wal_level" in msg or "logical decoding" in msg.lower():
+                raise ConnectorError(
+                    "E_CONFIG_INVALID", f"PostgreSQL CDC 需要 wal_level=logical: {msg}"
+                ) from exc
+            raise _map_exception(exc) from exc
+        finally:
+            conn.close()
+
+        target = f"{self._schema}.{table}"
+        parsed: list[tuple[str, int, str, dict[str, Any]]] = []
+        max_int = last_int
+        for lsn_text, _xid, data in changes:
+            lsn_text = str(lsn_text or "")
+            lsn_int = lsn_to_int(lsn_text)
+            if lsn_int > max_int:
+                max_int = lsn_int
+            if lsn_int and lsn_int <= last_int:
+                continue
+            decoded = parse_test_decoding_line(str(data or ""))
+            if decoded is None:
+                continue
+            tbl, op, row = decoded
+            if tbl != target:
+                continue
+            parsed.append((lsn_text, lsn_int, op, row))
+
+        if not parsed:
+            # 无新目标行（无变更或仅其他表变更）：把复制槽推进到 max(断点, 本次 peek 最大 LSN)
+            candidate_int = max(max_int, last_int)
+            if candidate_int > 0:
+                candidate = int_to_lsn(candidate_int)
+                if lsn_to_int(candidate) > lsn_to_int(last_lsn) or (not last_lsn and changes):
+                    self._advance_slot(slot, candidate)
+            return
+
+        columns = self.discover_schema(table)
+        size = max(1, min(int(batch_size), self.max_batch_rows))
+        batch_rows: list[dict[str, Any]] = []
+        batch_ops: list[str] = []
+        batch_lsn = ""
+        batch_lsn_int = 0
+        for lsn_text, lsn_int, op, row in parsed:
+            if batch_rows and len(batch_rows) >= size and lsn_int != batch_lsn_int:
+                yield ExtractBatch(
+                    table=table,
+                    columns=columns,
+                    rows=batch_rows,
+                    cursor_value="",
+                    ops=batch_ops,
+                    meta={"lsn": batch_lsn, "slot": slot},
+                )
+                self._advance_slot(slot, batch_lsn)
+                batch_rows, batch_ops = [], []
+            batch_rows.append(row)
+            batch_ops.append(op)
+            batch_lsn = lsn_text
+            batch_lsn_int = lsn_int
+        if batch_rows:
+            yield ExtractBatch(
+                table=table,
+                columns=columns,
+                rows=batch_rows,
+                cursor_value="",
+                ops=batch_ops,
+                meta={"lsn": batch_lsn, "slot": slot},
+            )
+            self._advance_slot(slot, batch_lsn)
+        if max_int > batch_lsn_int:
+            self._advance_slot(slot, int_to_lsn(max_int))

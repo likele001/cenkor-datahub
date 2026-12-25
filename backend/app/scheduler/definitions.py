@@ -77,7 +77,11 @@ def ods_sync(context: AssetExecutionContext) -> dict[str, Any]:
     try:
         rows = (
             db.query(SyncJob.key)
-            .filter(SyncJob.enabled.is_(True), SyncJob.deleted_at.is_(None))
+            .filter(
+                SyncJob.enabled.is_(True),
+                SyncJob.deleted_at.is_(None),
+                SyncJob.mode != "cdc",  # 实时 CDC 由 cdc_listener 常驻消费
+            )
             .order_by(SyncJob.id)
             .all()
         )

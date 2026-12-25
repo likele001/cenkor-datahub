@@ -42,7 +42,12 @@ def _due_jobs(now: datetime, already_fired: set[tuple[int, str]]) -> list[tuple[
     try:
         jobs = (
             db.query(SyncJob)
-            .filter(SyncJob.enabled.is_(True), SyncJob.deleted_at.is_(None))
+            .filter(
+                SyncJob.enabled.is_(True),
+                SyncJob.deleted_at.is_(None),
+                # mode=cdc 为常驻流任务，由独立 cdc_listener 进程监听，不走 cron 轮询
+                SyncJob.mode != "cdc",
+            )
             .all()
         )
         source_ids = {j.source_id for j in jobs}
