@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0] - 2026-12-25
+
+### Added
+- 前端 UI 重设计（Phase 1~7）：设计令牌与五层样式、分组图标侧边栏（折叠/移动抽屉/面包屑/用户下拉）、21 个 `Dh*` 组件原语、暗色主题、自托管 Inter / JetBrains Mono 字体、响应式与可访问性（宽表横向滚动与首列吸附、44px 触控、键盘焦点闭环）
+- 文档与许可：按 cenkor-admin 规范重写 README、新增 MIT LICENSE、补充 `frontend/DESIGN.md` 与 UI 验收记录
+- 生产密钥加固：`APP_ENV=prod` 下弱 `APP_SECRET_KEY` 拒绝启动，安装脚本首次部署自动生成 48+ 位随机密钥；FAQ 增至 38 条
+
+### Changed
+- 扩展页面路由统一挂载到主布局（大屏 `/screen/:key` 保持全屏），扩展页恢复侧边栏与顶栏
+- 修正 docs 内指向 `datahub-design` 的相对路径层级
+
+### Fixed
+- 修复 `/ext/*`、`/ai`、`/ai/models`、`/events`、`/exports`、`/enterprise` 等扩展页面缺少侧边栏/顶栏的问题
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
