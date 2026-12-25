@@ -241,6 +241,7 @@ bash deploy/shared/post-deploy-check.sh --form docker --url http://127.0.0.1:180
 - 容器内连接由 compose `environment` 覆盖为 `postgres` / `clickhouse` / `minio:9000`，与宿主机端口无关。
 - 前端镜像构建：`deploy/docker/nginx.Dockerfile` 会带上仓库根 `VERSION` 与 `backend/extensions/*/frontend/plugin.js`，否则 `npm run build`（写 `dist/VERSION`）与 `build:plugins`（收集插件）会失败或漏资源 → CHK-11/15 失败。企业版扩展需先把扩展目录放进 `backend/extensions/`（或构建前同步插件），再 `docker compose build frontend`。
 - CHK-07 需要 `datahub_dws` 表与已发布的 `output_qty`：先按 `docs/DEPLOY-GUIDE.md §4.8` 跑演示数据链路（造数 → ODS 同步 → dbt），再重启 `api` 让 `metric-engine` 的 `on_startup` 幂等导入基线指标。
+- dbt 默认只跑 demo 模型（`include_mes=false`）；接入真实 cenkor_mes ODS 后用 `dbt run --vars '{include_mes: true}'` 一并产出 MES 口径模型。
 
 ## 4. 形态 B · 原生 systemd
 

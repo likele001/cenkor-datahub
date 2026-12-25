@@ -1,5 +1,7 @@
 {{ config(materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='(stat_date, line_id)') }}
 
+{% set include_mes = var('include_mes', false) %}
+
 WITH wo AS (
     SELECT * FROM {{ ref('dwd_work_order') }} FINAL
 ),
@@ -19,7 +21,8 @@ demo_agg AS (
         now()                             AS updated_at
     FROM wo
     GROUP BY stat_date, line_id, workshop_id
-),
+)
+{% if include_mes %},
 mes_agg AS (
     -- 真实 cenkor_mes 产量：按报工日期×车间汇总 qc_approved 报工 good_qty（与 MES 首页口径一致）
     -- line_id/workshop_id 落在 900000+ 命名空间，与 demo 的 1~20 隔离
@@ -40,6 +43,9 @@ mes_agg AS (
     WHERE r.status = 'qc_approved'
     GROUP BY stat_date, r.line_id, r.workshop_id
 )
+{% endif %}
 SELECT * FROM demo_agg
+{% if include_mes %}
 UNION ALL
 SELECT * FROM mes_agg
+{% endif %}

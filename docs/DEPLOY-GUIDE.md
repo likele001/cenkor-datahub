@@ -963,7 +963,7 @@ sleep 15
 $DC exec -T api python /app/scripts/seed_demo_source.py --host datahub-demo-mysql --user root --password '' --reset
 $DC exec -T api python /app/scripts/sync_demo_ods.py --host datahub-demo-mysql --user root --password ''
 
-# 3) dbt 建模
+# 3) dbt 建模（默认只跑 demo 模型；接入真实 cenkor_mes ODS 后追加 --vars '{include_mes: true}'）
 $DC exec -T api sh -c "cp -f /app/dbt/profiles.yml.example /app/data/dbt/profiles.yml && cd /app/dbt && DBT_PROFILES_DIR=/app/data/dbt dbt run"
 
 # 4) 重启 api，导入 output_qty 基线指标

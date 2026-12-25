@@ -1,4 +1,6 @@
-{{ config(materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='inspect_id') }}
+{{ config(
+    enabled=var('include_mes', false),
+    materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='inspect_id') }}
 
 -- 真实 cenkor_mes 质检单明细：qty/sample_qty/reject_qty 口径，车间取关联工序车间。
 

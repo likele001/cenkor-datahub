@@ -1,4 +1,6 @@
-{{ config(materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='order_id') }}
+{{ config(
+    enabled=var('include_mes', false),
+    materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='order_id') }}
 
 -- 真实 cenkor_mes 工单明细：数量列 qty -> plan_qty；车间取首道工序所在车间，无工序回退设备车间/未分车间。
 

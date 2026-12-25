@@ -1,4 +1,6 @@
-{{ config(materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='report_id') }}
+{{ config(
+    enabled=var('include_mes', false),
+    materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='report_id') }}
 
 -- 真实 cenkor_mes 报工明细：产量口径对齐 MES 首页（status='qc_approved' 的 good_qty 按报工日期汇总）。
 -- cenkor_mes 无产线表，line_id 落到车间粒度并与 workshop_id 同值，统一映射到 900000~989999 命名空间，避免与 demo（1~20）冲突。

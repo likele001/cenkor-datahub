@@ -1,4 +1,6 @@
-{{ config(materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='snapshot_id') }}
+{{ config(
+    enabled=var('include_mes', false),
+    materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='snapshot_id') }}
 
 -- 真实 cenkor_mes 库存明细（stocks 按 仓库×SKU 最新余额快照）。
 

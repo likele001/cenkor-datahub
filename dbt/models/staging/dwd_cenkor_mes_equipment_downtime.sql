@@ -1,4 +1,6 @@
-{{ config(materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='downtime_id') }}
+{{ config(
+    enabled=var('include_mes', false),
+    materialized='table', engine='ReplacingMergeTree(updated_at)', order_by='downtime_id') }}
 
 -- 真实 cenkor_mes 设备停机明细（设备运行效能补充源）。
 
