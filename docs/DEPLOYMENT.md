@@ -187,67 +187,60 @@ bash deploy/shared/post-deploy-check.sh --form baota --url http://<域名>
 ## 3. 形态 A · Docker
 
 ```bash
-cp deploy/docker/.env.docker deploy/docker/.env.docker.local   # 按现场改端口/密码
-docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker config   # 先校验
-mkdir -p /opt/datahub-docker/data/{postgres,clickhouse,minio,app} /opt/datahub-docker/data/app/{dagster,logs,dbt}  # DAGSTER_HOME 必须是已存在目录
-docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker up -d --build
-docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker exec api \
-  alembic -c migration/alembic.ini upgrade head
-docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker exec api \
-  python /app/scripts/create_admin.py --username admin
-# MinIO 桶（3 秒；缺失时 CHK-06 失败）
-docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker exec api \
-  python -c "import os;from minio import Minio;c=Minio(os.environ['MINIO_ENDPOINT'],access_key=os.environ['MINIO_ACCESS_KEY'],secret_key=os.environ['MINIO_SECRET_KEY'],secure=False);[c.make_bucket(b) for b in ('datahub-lake','datahub-backup') if not c.bucket_exists(b)]"
+# 0) 前置：Docker 已安装，当前用户在 docker 组（sudo usermod -aG docker "$USER" 后重新登录）
+git clone https://github.com/likele001/cenkor-datahub.git && cd cenkor-datahub
+
+# 1) 配置（.env.docker 不入库，从模板复制；生成 >=48 位 APP_SECRET_KEY）
+cp deploy/docker/.env.docker.example deploy/docker/.env.docker
+APP_SECRET=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-56)
+sed -i "s|CHANGE_ME_APP_SECRET_KEY|${APP_SECRET}|" deploy/docker/.env.docker
+vi deploy/docker/.env.docker      # 按现场改端口 / PG / CH / MinIO 密码 / DOCKER_DATA_DIR
+
+# 2) 生成宿主机 frontend/dist（API 容器挂载读取，CHK-11/15 必需；用 node 容器构建，无需宿主机 Node）
+bash deploy/docker/build-frontend.sh
+
+# 3) 数据目录（必须 root 所有，否则 CHK-09 失败；DAGSTER_HOME 必须已存在）
+sudo mkdir -p /opt/datahub-docker/data/{postgres,clickhouse,minio,app} \
+              /opt/datahub-docker/data/app/{dagster,logs,dbt}
+sudo chown -R root:root /opt/datahub-docker/data
+
+# 4) 校验并启动全套（首次会拉镜像并构建 api/scheduler/worker/frontend）
+DC="docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker"
+$DC config
+$DC up -d --build
+
+# 5) 迁移 + 管理员（密码交互输入；不要使用示例密码）
+$DC exec -T api alembic -c migration/alembic.ini upgrade head
+$DC exec api python /app/scripts/create_admin.py --username admin
+
+# 6) MinIO 桶（缺失时 CHK-06 失败）
+$DC exec -T api python -c "import os;from minio import Minio;c=Minio(os.environ['MINIO_ENDPOINT'],access_key=os.environ['MINIO_ACCESS_KEY'],secret_key=os.environ['MINIO_SECRET_KEY'],secure=False);[c.make_bucket(b) for b in ('datahub-lake','datahub-backup') if not c.bucket_exists(b)]"
+
+# 7) 自检（完整 16/16 需要扩展 + 演示数据，见 DEPLOY-GUIDE.md §4.8）
 bash deploy/shared/post-deploy-check.sh --form docker --url http://127.0.0.1:18080
 ```
 
 - 服务：`postgres` `clickhouse` `minio` `api` `scheduler` `worker` `frontend`；容器内端口固定，**宿主机端口全部可覆盖**，`down` 不删卷。
+- 模板 `deploy/docker/.env.docker.example` 中仅 `HTTP_PORT` 对外暴露；API/ClickHouse/Dagster/MinIO 宿主端口仅绑定 `127.0.0.1`。
 - 镜像来源：`minio/minio` 已在 Docker Hub 全线下架，compose 默认用同源重建镜像 `pgsty/minio:latest`（`MINIO_IMAGE` 可覆盖为内网或 quay 官方源）；受限网络先跑 `bash deploy/docker/preload-images.sh`（`MIRROR=https://docker.m.daocloud.io`）预拉并打回官方标签。
-- 端口变量（默认值即标准端口，与宝塔/原生形态一致；同机共存时改右侧值）：
+- 端口变量（模板默认即避让后的常用值；同机共存时改右侧值）：
 
-| 变量 | 默认 | 说明 |
+| 变量 | 模板默认 | 说明 |
 |---|---|---|
-| `HTTP_PORT` | `80` | 前端 Nginx |
-| `API_PORT` | `8610` | API |
-| `DAGSTER_HOST_PORT` | `8611` | Dagster UI |
-| `CH_HTTP_PORT` | `8123` | ClickHouse HTTP |
-| `CH_TCP_PORT` | `9110` | ClickHouse native |
-| `MINIO_PORT` / `MINIO_CONSOLE_PORT` | `9020` / `9021` | 对象存储 |
-| `DOCKER_DATA_DIR` | `../../data/docker` | 数据落盘目录；**PG 数据不要放 `/mnt/c`（9p）**，建议 `/opt/datahub-docker/data` |
+| `HTTP_PORT` | `18080` | 前端 Nginx（唯一对外暴露；80 空闲可改 `80`） |
+| `API_PORT` | `18610` | API（仅 `127.0.0.1`） |
+| `DAGSTER_HOST_PORT` | `18611` | Dagster UI（仅 `127.0.0.1`） |
+| `CH_HTTP_PORT` | `18123` | ClickHouse HTTP（仅 `127.0.0.1`） |
+| `CH_TCP_PORT` | `19110` | ClickHouse native（仅 `127.0.0.1`） |
+| `MINIO_PORT` / `MINIO_CONSOLE_PORT` | `19020` / `19021` | 对象存储（仅 `127.0.0.1`） |
+| `DOCKER_DATA_DIR` | `/opt/datahub-docker/data` | 数据落盘目录；**必须 root 所有**（CHK-09），不要放 `/mnt/c`（9p） |
 | `PUBLIC_BASE_URL` | `http://frontend` | CHK-10/11/12 由 API 容器回访**前端 Nginx**，走 compose 网络服务名最稳；若容器可访问宿主发布端口，可改 `http://host.docker.internal:<HTTP_PORT>` |
-| `EXTENSIONS_HOST_DIR` | `../../backend/extensions` | 挂进容器的扩展目录；企业版指向扩展仓根目录（如 `../../../cenkor-datahub-enterprise`），缺失 manifest 时 CHK-07 会因指标包未启用而失败 |
-| `COMPOSE_PROJECT_NAME` | `cenkor-datahub` | 多套实例/同机共存时改名 |
+| `EXTENSIONS_HOST_DIR` | `../../backend/extensions` | 挂进容器的扩展目录（相对 `deploy/docker/`）；企业版独立仓可填 `../../../cenkor-datahub-enterprise`，缺失 manifest 时 CHK-07 会因指标包未启用而失败 |
+| `COMPOSE_PROJECT_NAME` | `datahub-docker` | 多套实例/同机共存时改名；也决定网络名 `<name>_default` |
 
 - 容器内连接由 compose `environment` 覆盖为 `postgres` / `clickhouse` / `minio:9000`，与宿主机端口无关。
 - 前端镜像构建：`deploy/docker/nginx.Dockerfile` 会带上仓库根 `VERSION` 与 `backend/extensions/*/frontend/plugin.js`，否则 `npm run build`（写 `dist/VERSION`）与 `build:plugins`（收集插件）会失败或漏资源 → CHK-11/15 失败。企业版扩展需先把扩展目录放进 `backend/extensions/`（或构建前同步插件），再 `docker compose build frontend`。
-- CHK-07 需要 `datahub_dws` 表与已发布的 `output_qty`：先跑演示数据链路（造数 → ODS 同步 → dbt），再重启 `api` 让 `metric-engine` 的 `on_startup` 幂等导入基线指标。容器内无外网 MySQL 时可用临时容器：
-
-```bash
-docker run -d --name datahub-demo-mysql --network datahub-docker_default \
-  -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 docker.m.daocloud.io/library/mariadb:11
-docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker exec api \
-  python /app/scripts/seed_demo_source.py --host datahub-demo-mysql --user root --password '' --reset
-docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker exec api \
-  python /app/scripts/sync_demo_ods.py --host datahub-demo-mysql --user root --password ''
-docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker exec api \
-  sh -c "cp -f /app/dbt/profiles.yml.example /app/data/dbt/profiles.yml && cd /app/dbt && DBT_PROFILES_DIR=/app/data/dbt dbt run"
-docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker restart api
-```
-- 与宝塔形态同机共存示例（`deploy/docker/.env.docker` 默认值）：`HTTP_PORT=18080`、`API_PORT=18610`、`CH_HTTP_PORT=18123`、`MINIO_PORT=19020`、`DOCKER_DATA_DIR=/opt/datahub-docker/data`，自检 `--url http://127.0.0.1:18080`。
-- 可选实时 CDC（P1-6）：`deploy/docker/docker-compose.airbyte.yml`（Redpanda + Debezium Server，profile `cdc-mysql` / `cdc-pg`）与 `deploy/docker/docker-compose.cdc.yml`（`cdc-listener` 容器）。在仓库根目录执行：
-
-```bash
-# MySQL 源（binlog ROW）→ Redpanda topic → cdc-listener → ClickHouse ODS
-CDC_MYSQL_HOST=<源库地址> CDC_MYSQL_USER=<复制账号> CDC_MYSQL_PASSWORD=<密码> \
-CDC_MYSQL_TABLE_INCLUDE=db.table CDC_TOPIC_PREFIX=datahub \
-docker compose -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.airbyte.yml \
-  -f deploy/docker/docker-compose.cdc.yml --env-file backend/.env --profile cdc-mysql up -d
-# PostgreSQL 源（wal_level=logical）把 --profile cdc-mysql 换成 --profile cdc-pg（变量 CDC_PG_*）
-```
-
-  Debezium 配置由 `deploy/docker/debezium-mysql.properties` / `debezium-pg.properties` 挂载到容器 `/debezium/config/application.properties`，凭据经容器环境变量占位注入（不落 compose）；源库需对 Debezium 容器网络可达并具备 REPLICATION 权限，源 MySQL 建议 `binlog_format=ROW`、`binlog_row_image=FULL`。
-
----
+- CHK-07 需要 `datahub_dws` 表与已发布的 `output_qty`：先按 `docs/DEPLOY-GUIDE.md §4.8` 跑演示数据链路（造数 → ODS 同步 → dbt），再重启 `api` 让 `metric-engine` 的 `on_startup` 幂等导入基线指标。
 
 ## 4. 形态 B · 原生 systemd
 

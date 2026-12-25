@@ -779,6 +779,9 @@ sudo bash deploy/native/uninstall.sh --data-dir /opt/datahub --purge
 
 ## 4. 形态三：Docker Compose 部署（详细步骤）
 
+> 适用：Ubuntu 22.04 / 24.04 新机器，用容器一键起全套（PostgreSQL + ClickHouse + MinIO + API + Dagster scheduler + worker + Nginx 前端）。
+> 建议配置：2 核 4G 内存 / 40GB 磁盘起步；宿主已有 Nginx、PostgreSQL 时只需改端口即可共存。
+
 ### 4.1 前置：Docker 与镜像准备
 
 ```bash
@@ -786,12 +789,17 @@ sudo bash deploy/native/uninstall.sh --data-dir /opt/datahub --purge
 curl -fsSL https://get.docker.com | sudo sh
 sudo systemctl enable --now docker
 docker --version && docker compose version
+
+# 当前用户加入 docker 组（之后执行 docker 不用 sudo；加入后需重新登录/新开 SSH 会话）
+sudo usermod -aG docker "$USER"
+# 重新登录后验证（应输出表头，不再报 permission denied）
+docker ps
 ```
 
 镜像清单（compose 用到的）：
 `postgres:16`、`clickhouse/clickhouse-server:24.8`、`pgsty/minio:latest`、`python:3.12-slim`、`node:22-alpine`、`nginx:1.27-alpine`，以及本地构建的 `datahub-*-api/scheduler/worker/frontend`。
 
-受限网络（Docker Hub 被 DNS 污染/镜像站限速）先用预拉脚本：
+受限网络（Docker Hub 被 DNS 污染 / 镜像站限速）先用预拉脚本：
 
 ```bash
 cd cenkor-datahub
@@ -800,7 +808,7 @@ bash deploy/docker/preload-images.sh
 # MIRROR=https://docker.m.daocloud.io  MINIO_SRC=pgsty/minio:latest  bash deploy/docker/preload-images.sh
 ```
 
-有稳定网络/离线机器：
+有稳定网络 / 离线机器：
 
 ```bash
 # 有网机器导出
@@ -811,77 +819,142 @@ docker load -i datahub-images.tar
 ```
 
 > `minio/minio` 在 Docker Hub 已下架；compose 默认 `MINIO_IMAGE=pgsty/minio:latest`（命令与端口兼容）。详见 [FAQ.md](FAQ.md) 第 30 条。
+> 演示数据链路（4.8）可选 `mysql:8.0`，需要时再单独 `docker pull mysql:8.0`。
 
-### 4.2 配置 `.env.docker`
+### 4.2 获取代码
 
 ```bash
+cd ~
+git clone https://github.com/likele001/cenkor-datahub.git
 cd cenkor-datahub
-cp deploy/docker/.env.docker deploy/docker/.env.docker.local   # 按现场改
-vi deploy/docker/.env.docker.local
 ```
+
+- 开源核心可直接启动；闭源商业扩展不在本仓库。
+- 需要扩展时，把扩展目录放到 `backend/extensions/<key>/`（每个扩展含 `manifest.json`、`VERSION`、`backend/`、`frontend/plugin.js`），或通过 Hub 安装扩展包；详见 `datahub-design/10-扩展宿主与双仓边界.md`。
+
+### 4.3 配置 `.env.docker`
+
+`deploy/docker/.env.docker` 含密钥，已被 `.gitignore` 忽略、**不在仓库里**；首次部署从模板复制并生成随机密钥：
+
+```bash
+cd ~/cenkor-datahub
+cp deploy/docker/.env.docker.example deploy/docker/.env.docker
+
+# 生成 56 位随机 APP_SECRET_KEY 并替换模板占位值（APP_ENV=production 下占位值会拒绝启动）
+APP_SECRET=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-56)
+sed -i "s|CHANGE_ME_APP_SECRET_KEY|${APP_SECRET}|" deploy/docker/.env.docker
+
+# 同时修改中间件密码（PG_PASSWORD / CLICKHOUSE_PASSWORD / MINIO_SECRET_KEY），不要保留 CHANGE_ME_*
+vi deploy/docker/.env.docker
+```
+
+关键变量：
 
 | 变量 | 示例值 | 说明 |
 |---|---|---|
-| `COMPOSE_PROJECT_NAME` | `datahub-docker` | 多实例/同机共存时改名 |
-| `HTTP_PORT` | `18080` | 前端 Nginx 宿主端口（默认 `80`） |
-| `API_PORT` | `18610` | API（默认 `8610`） |
-| `DAGSTER_HOST_PORT` | `18611` | Dagster UI（默认 `8611`） |
-| `CH_HTTP_PORT` / `CH_TCP_PORT` | `18123` / `19110` | ClickHouse（默认 `8123` / `9110`） |
-| `MINIO_PORT` / `MINIO_CONSOLE_PORT` | `19020` / `19021` | MinIO（默认 `9020` / `9021`） |
-| `DOCKER_DATA_DIR` | `/opt/datahub-docker/data` | 数据落盘目录；**不要放 `/mnt/c` 等 9p 挂载** |
-| `PUBLIC_BASE_URL` | `http://frontend` | 容器内回访前端 Nginx 做 CHK-10/11/12；默认走 compose 服务名最稳 |
-| `EXTENSIONS_HOST_DIR` | `../../../cenkor-datahub-enterprise` | 挂进容器的扩展目录（企业版根目录）；默认 `../../backend/extensions` |
-| `PG_PASSWORD` / `CLICKHOUSE_PASSWORD` / `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | 自定 | 中间件账号密码 |
-| `APP_SECRET_KEY` | 至少 48 位随机 | JWT 签名密钥 |
+| `COMPOSE_PROJECT_NAME` | `datahub-docker` | 多实例/同机共存时改名；也决定容器网络名 `${COMPOSE_PROJECT_NAME}_default` |
+| `HTTP_PORT` | `18080` | 前端 Nginx 宿主端口（模板默认 `18080`；80 空闲可改 `80`）；**唯一对外暴露端口** |
+| `API_PORT` | `18610` | API 宿主端口（仅绑定 `127.0.0.1`） |
+| `DAGSTER_HOST_PORT` | `18611` | Dagster UI（仅绑定 `127.0.0.1`） |
+| `CH_HTTP_PORT` / `CH_TCP_PORT` | `18123` / `19110` | ClickHouse（仅绑定 `127.0.0.1`） |
+| `MINIO_PORT` / `MINIO_CONSOLE_PORT` | `19020` / `19021` | MinIO（仅绑定 `127.0.0.1`） |
+| `DOCKER_DATA_DIR` | `/opt/datahub-docker/data` | 数据落盘目录；**必须 root 所有**（容器内以 root 运行，CHK-09 校验属主）；**不要放 `/mnt/c` 等 9p 挂载** |
+| `PUBLIC_BASE_URL` | `http://frontend` | 容器内回访前端 Nginx 做 CHK-10/11/12；走 compose 服务名最稳 |
+| `EXTENSIONS_HOST_DIR` | `../../backend/extensions` | 挂进容器的扩展目录（相对 `deploy/docker/`）；独立企业扩展仓可填 `../../../cenkor-datahub-enterprise` |
+| `PG_PASSWORD` / `CLICKHOUSE_PASSWORD` / `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | 自定 | 中间件账号密码（不要用示例值） |
+| `APP_SECRET_KEY` | 至少 48 位随机 | JWT 签名与凭据加密派生源；**换值等于全量凭据失效** |
+| `CORS_ORIGINS` | `["http://127.0.0.1:18080"]` | 改 `HTTP_PORT` 时同步调整（同源经 Nginx 反代时主要用于直连调试） |
 
-### 4.3 启动步骤
+> 端口冲突时改 `.env.docker` 里的宿主端口即可（例如宿主已有 PostgreSQL 占 5432，容器 PG 默认不映射宿主端口；宿主已有 Nginx 占 80，保持 `HTTP_PORT=18080` 即可共存）。
+
+### 4.4 构建宿主机 `frontend/dist`（必需）
+
+API 容器通过 bind mount 读取 `frontend/dist` 做版本一致（CHK-15）与插件资源（CHK-11）自检，而 `frontend/dist` 不入库。首次部署及每次前端改动后执行（用容器构建，**无需宿主机安装 Node**）：
 
 ```bash
-cd cenkor-datahub
-DC="docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker"
+cd ~/cenkor-datahub
+bash deploy/docker/build-frontend.sh
+cat frontend/dist/VERSION    # 应等于仓库 VERSION（当前 0.3.0）
+```
 
-# 1) 数据目录（DAGSTER_HOME 必须是已存在目录）
+> 若宿主机已有 Node 20/22，也可手动：`cd frontend && npm ci && npm run build && npm run build:plugins`。
+
+### 4.5 创建数据目录并启动
+
+```bash
+cd ~/cenkor-datahub
+# 1) 数据目录（DAGSTER_HOME 必须是已存在目录；必须 root 所有，否则 CHK-09 失败）
 sudo mkdir -p /opt/datahub-docker/data/{postgres,clickhouse,minio,app} \
               /opt/datahub-docker/data/app/{dagster,logs,dbt}
+sudo chown -R root:root /opt/datahub-docker/data
 
 # 2) 先校验编排
+DC="docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker"
 $DC config
 
-# 3) 起全套（首次会构建 api/scheduler/worker/frontend 镜像）
+# 3) 起全套（首次会拉基础镜像并构建 api/scheduler/worker/frontend 镜像）
 $DC up -d --build
+$DC ps
+# 等 postgres / clickhouse / minio 健康后继续；首次可看 API 日志确认启动
+$DC logs --tail=50 api
+```
 
-# 4) 迁移 + 管理员
+> 若自定义了 `DOCKER_DATA_DIR`，把上面 `mkdir`/`chown` 的路径换成实际目录。
+> 端口检查：`curl -s http://127.0.0.1:18080/api/v1/health` 应返回 `{"code":0,...}`。
+
+### 4.6 初始化：迁移、管理员、MinIO 桶
+
+```bash
+cd ~/cenkor-datahub
+DC="docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker"
+
+# 1) 核心迁移（扩展迁移由扩展宿主启用扩展时自动执行，不要手动跑扩展迁移）
 $DC exec -T api alembic -c migration/alembic.ini upgrade head
-$DC exec -T api python /app/scripts/create_admin.py --username admin --password 'TempAdmin12345'
 
-# 5) MinIO 建桶
+# 2) 管理员（交互输入强密码，至少 10 位含字母和数字；不要使用文档里的示例密码）
+$DC exec api python /app/scripts/create_admin.py --username admin
+# 或非交互：
+# $DC exec -T api python /app/scripts/create_admin.py --username admin --password '<强密码>'
+
+# 3) MinIO 桶（缺失时 CHK-06 失败）
 $DC exec -T api python -c "import os;from minio import Minio;c=Minio(os.environ['MINIO_ENDPOINT'],access_key=os.environ['MINIO_ACCESS_KEY'],secret_key=os.environ['MINIO_SECRET_KEY'],secure=False);[c.make_bucket(b) for b in ('datahub-lake','datahub-backup') if not c.bucket_exists(b)]"
 
-# 6) 看状态
+# 4) 确认
 $DC ps
 ```
 
-### 4.4 启用扩展
+访问 `http://<服务器IP>:${HTTP_PORT}`（模板默认 `http://<IP>:18080`），用刚设置的 `admin` 密码登录。若云厂商有安全组/防火墙，需放行 `HTTP_PORT`（如 18080）或后续的 80/443。
+
+### 4.7 启用扩展（可选）
+
+有扩展时（4.2 已放入 `backend/extensions/<key>/` 并重启过 API，或通过扩展管理页上传 zip）：
 
 ```bash
-BASE=http://127.0.0.1:18080
+BASE="http://127.0.0.1:${HTTP_PORT:-18080}"
+# 登录拿 token（密码替换为 4.6 设置的密码）
 TOKEN=$(curl -sS -X POST "$BASE/api/v1/auth/login" -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"TempAdmin12345"}' \
+  -d '{"username":"admin","password":"<管理员密码>"}' \
   | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["access_token"])')
 for k in metric-engine manufacturing-metrics governance dashboard-studio; do
   curl -sS -X POST "$BASE/api/v1/extensions/$k/enable" -H "Authorization: Bearer $TOKEN" | head -c 200; echo
 done
 ```
 
-> 若 `EXTENSIONS_HOST_DIR` 没指到企业扩展仓，容器内扩展目录缺 `manifest.json`，启用会 404 或 CHK-07 失败。
+> 零扩展也能启动开源核心；但 CHK-07（指标 `output_qty` 冒烟）等扩展相关自检项会失败。
+> 若 `EXTENSIONS_HOST_DIR` 没指到含 `manifest.json` 的扩展目录，启用会 404 或 CHK-07 失败。
 
-### 4.5 演示数据链路（CHK-07 必需）
+### 4.8 演示数据链路（完整 16/16 自检需要）
 
 ```bash
+cd ~/cenkor-datahub
 DC="docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker"
+# 取 compose 项目名拼出网络名（默认 datahub-docker_default；改过 COMPOSE_PROJECT_NAME 时自动适配）
+NET="$(grep -E '^COMPOSE_PROJECT_NAME=' deploy/docker/.env.docker | cut -d= -f2)_default"
+docker network inspect "$NET" >/dev/null
 
 # 1) 临时 MySQL 容器（与 compose 同网络；生产可换真实源）
-docker run -d --name datahub-demo-mysql --network datahub-docker_default \
+docker rm -f datahub-demo-mysql >/dev/null 2>&1 || true
+docker run -d --name datahub-demo-mysql --network "$NET" \
   -e MYSQL_ALLOW_EMPTY_PASSWORD=1 -e MYSQL_ROOT_HOST=% -e TZ=Asia/Shanghai \
   mysql:8.0 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
 sleep 15
@@ -895,21 +968,25 @@ $DC exec -T api sh -c "cp -f /app/dbt/profiles.yml.example /app/data/dbt/profile
 
 # 4) 重启 api，导入 output_qty 基线指标
 $DC restart api
-# 日志出现：[metric-engine] 已导入基线指标 output_qty
+$DC logs --tail=30 api | grep -E 'metric-engine|output_qty' || true
 
-# 5) 重新启用 manufacturing-metrics（同 4.4 的命令）
+# 5) 重新启用 manufacturing-metrics（同 4.7 的命令）
 ```
 
-### 4.6 自检
+### 4.9 自检与验收
 
 ```bash
-bash deploy/shared/post-deploy-check.sh --form docker --url http://127.0.0.1:18080
-# 期望 RESULT: PASS 16/16 form=docker
+cd ~/cenkor-datahub
+bash deploy/shared/post-deploy-check.sh --form docker --url "http://127.0.0.1:${HTTP_PORT:-18080}"
+# 完整交付（扩展 + 演示数据）期望：RESULT: PASS 16/16 form=docker
 ```
 
-### 4.7 接入已有 Nginx（推荐，不新开 18080）
+- 仅开源核心（未装扩展 / 未跑演示数据）时，CHK-07 等会显示未通过；其余基础设施项应通过，按输出逐项补齐。
+- 详细判读见 `docs/DEPLOYMENT.md` 第 6 节「16 项自检判读」。
 
-如果宿主机已有 Nginx 占着 80/443，不必放行 18080，加一个反代即可（注意 WebSocket 头）：
+### 4.10 接入已有 Nginx / HTTPS
+
+如果宿主机已有 Nginx 占着 80/443（例如本机已有站点），保持 `HTTP_PORT=18080`，加一个反代即可（注意 WebSocket 头）：
 
 ```nginx
 server {
@@ -936,7 +1013,7 @@ server {
 
 同时把 `.env.docker` 的 `PUBLIC_BASE_URL` 保持 `http://frontend`（容器内部回访），自检 URL 用 `https://datahub.example.com` 或 `http://127.0.0.1:18080` 均可。若想让 frontend 只监听本机，把 compose 里 `"${HTTP_PORT:-80}:80"` 改为 `"127.0.0.1:${HTTP_PORT:-80}:80"`。
 
-### 4.8 常用运维
+### 4.11 常用运维与升级
 
 ```bash
 DC="docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env.docker"
@@ -947,19 +1024,25 @@ $DC down               # 停止（不删数据卷/宿主目录）
 $DC up -d              # 再起
 ```
 
-- 数据都在 `DOCKER_DATA_DIR` 指向的宿主目录（`postgres/clickhouse/minio/app`），`down` 不会删除。
-- 升级：拉新代码 → `$DC up -d --build` → `$DC exec -T api alembic -c migration/alembic.ini upgrade head`；扩展升级走 `enable`/上传新包（见 UPGRADE-ROLLBACK.md）。
+- 数据都在 `DOCKER_DATA_DIR` 指向的宿主目录（`postgres/clickhouse/minio/app`），`down` 不会删除；备份直接备份该目录（或按 `deploy/baota/backup/` 思路做定时 dump/上传）。
+- 升级：`git pull` → 若前端有改动先 `bash deploy/docker/build-frontend.sh` → `$DC up -d --build` → `$DC exec -T api alembic -c migration/alembic.ini upgrade head`；扩展升级走 `enable`/上传新包（见 `docs/UPGRADE-ROLLBACK.md`）。
 - 同机多实例：改 `COMPOSE_PROJECT_NAME`、全部端口、`DOCKER_DATA_DIR`、`PUBLIC_BASE_URL`（若要外部访问）。
 
-### 4.9 Docker 形态常见坑
+### 4.12 Docker 形态常见坑
 
-1. `minio/minio:latest not found`：已下架，用默认 `pgsty/minio:latest` 或 `MINIO_IMAGE` 覆盖。
-2. `registry-1.docker.io` 连接被拒 / 层下载 0 字节：DNS 污染或镜像站限速，用 `preload-images.sh`、换镜像源或离线 `docker load`。
-3. 容器内 `apt-get` 报 `Temporary failure resolving 'deb.debian.org'`：`/etc/docker/daemon.json` 加 `"dns": ["223.5.5.5","119.29.29.29"]` 后重启 dockerd。
-4. `dbt-core-experimental-parser ... read operation timed out`：`requirements.txt` 已锁 `dbt-core<1.12`；不要随意放开。
-5. 前端镜像构建失败 / 启用扩展后 CHK-11 404：`nginx.Dockerfile` 必须 `COPY VERSION` 与 `COPY backend/extensions`（仓库已修）。
-6. `CHK-10/11/12` 超时：`PUBLIC_BASE_URL` 用 `http://frontend`（WSL2 下容器访问宿主已发布端口常超时）。
-7. `CHK-07` 报 `指标不存在：output_qty`：先跑 dbt 产出 DWS 表，再重启 api 导入指标种子。
+1. `docker: permission denied while trying to connect to the Docker daemon socket`：当前用户不在 docker 组。执行 `sudo usermod -aG docker "$USER"`，然后**重新登录 SSH**（或 `newgrp docker`）再试。
+2. `cp: cannot stat 'deploy/docker/.env.docker'`：`.env.docker` 不入库，从 `deploy/docker/.env.docker.example` 复制（见 4.3）。
+3. `APP_ENV=production` 启动直接退出 / 报弱密钥：`APP_SECRET_KEY` 必须是 >= 48 位随机字符，按 4.3 用 `openssl rand` 生成，不能保留占位值。
+4. `CHK-15` 报 `frontend=missing`：没生成宿主机 `frontend/dist`，执行 `bash deploy/docker/build-frontend.sh`（见 4.4）。
+5. `CHK-09` 报 `owner=administrator:administrator` 或非 root：`DOCKER_DATA_DIR` 下的目录必须 root 所有，按 4.5 用 `sudo mkdir -p` + `sudo chown -R root:root`。
+6. 端口占用（80 / 5432 / 8123 / 9020 等）：改 `.env.docker` 中对应宿主端口；容器间仍走内部默认端口。
+7. `minio/minio:latest not found`：已下架，用默认 `pgsty/minio:latest` 或 `MINIO_IMAGE` 覆盖。
+8. `registry-1.docker.io` 连接被拒 / 层下载 0 字节：DNS 污染或镜像站限速，用 `preload-images.sh`、换镜像源或离线 `docker load`。
+9. 容器内 `apt-get` 报 `Temporary failure resolving 'deb.debian.org'`：`/etc/docker/daemon.json` 加 `"dns": ["223.5.5.5","119.29.29.29"]` 后重启 dockerd。
+10. `dbt-core-experimental-parser ... read operation timed out`：`requirements.txt` 已锁 `dbt-core<1.12`；不要随意放开。
+11. 前端镜像构建失败 / 启用扩展后 CHK-11 404：`nginx.Dockerfile` 必须 `COPY VERSION` 与 `COPY backend/extensions`（仓库已修）。
+12. `CHK-10/11/12` 超时：`PUBLIC_BASE_URL` 用 `http://frontend`（WSL2 下容器访问宿主已发布端口常超时）。
+13. `CHK-07` 报 `指标不存在：output_qty`：先按 4.8 跑 dbt 产出 DWS 表并重启 api 导入指标种子，且确认扩展已启用。
 
 更多见 [FAQ.md](FAQ.md)。
 
