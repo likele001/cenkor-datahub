@@ -71,7 +71,7 @@ onMounted(load)
         <DhSkeleton v-if="loading && !loaded" variant="table" :rows="5" :delay="0" />
 
         <DhTable v-else-if="users.length" label="用户列表">
-          <table class="table">
+          <table class="table dh-table-wide">
             <thead>
               <tr>
                 <th scope="col">用户名</th>
@@ -119,7 +119,7 @@ onMounted(load)
         <DhSkeleton v-if="loading && !loaded" variant="table" :rows="4" :delay="0" />
 
         <DhTable v-else-if="roles.length" label="角色与权限点列表">
-          <table class="table">
+          <table class="table dh-table-wide">
             <thead>
               <tr>
                 <th scope="col">角色</th>

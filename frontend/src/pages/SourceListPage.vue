@@ -107,7 +107,7 @@ onMounted(async () => {
 
       <template v-else>
         <DhTable v-if="filtered.length" label="数据源列表">
-          <table class="table">
+          <table class="table dh-table-wide">
             <thead>
               <tr>
                 <th scope="col">Key</th>

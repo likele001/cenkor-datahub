@@ -29,11 +29,7 @@ function close(restoreFocus = false): void {
   if (!open.value) return
   open.value = false
   if (restoreFocus) {
-    void nextTick(() => {
-      const target =
-        triggerEl.value?.querySelector<HTMLElement>('button, a, [tabindex]') ?? triggerEl.value
-      target?.focus()
-    })
+    void nextTick(focusTrigger)
   }
 }
 
@@ -70,9 +66,17 @@ function onMenuKeydown(event: KeyboardEvent): void {
   }
 }
 
+function focusTrigger(): void {
+  const target =
+    triggerEl.value?.querySelector<HTMLElement>('button, a, [tabindex]') ?? triggerEl.value
+  target?.focus()
+}
+
 function onItemClick(item: DropdownItem): void {
   if (item.disabled) return
   open.value = false
+  // 先归还焦点到触发按钮，再通知父级；这样后续弹出的确认框关闭后可把焦点还给触发按钮
+  focusTrigger()
   emit('select', item.key)
 }
 

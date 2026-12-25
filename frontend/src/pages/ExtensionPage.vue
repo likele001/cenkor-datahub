@@ -151,7 +151,7 @@ onMounted(load)
         </div>
 
         <DhTable v-if="items.length" label="已安装扩展列表">
-          <table class="table">
+          <table class="table dh-table-wide">
             <thead>
               <tr>
                 <th scope="col">Key</th>

@@ -682,7 +682,7 @@ onBeforeUnmount(() => {
             <span class="muted small">{{ connections.length }} 个连接</span>
           </div>
           <DhTable label="连接列表">
-            <table class="table">
+            <table class="table dh-table-wide">
               <thead>
                 <tr>
                   <th scope="col">名称</th>
@@ -742,7 +742,7 @@ onBeforeUnmount(() => {
           </div>
 
           <DhTable label="同步任务列表">
-            <table class="table">
+            <table class="table dh-table-wide">
               <thead>
                 <tr>
                   <th scope="col">任务</th>
@@ -893,7 +893,7 @@ onBeforeUnmount(() => {
           </div>
 
           <DhTable v-else class="dh-mt-4" label="实时 CDC 任务列表">
-            <table class="table">
+            <table class="table dh-table-wide">
               <thead>
                 <tr>
                   <th scope="col" class="dh-col-expand">
@@ -1118,7 +1118,7 @@ onBeforeUnmount(() => {
           </div>
 
           <DhTable v-else label="运行历史">
-            <table class="table">
+            <table class="table dh-table-wide">
               <thead>
                 <tr>
                   <th scope="col" class="num">ID</th>
@@ -1556,6 +1556,12 @@ onBeforeUnmount(() => {
   .dh-cdc-expand__grid,
   .dh-form-grid {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .dh-expand-btn {
+    width: 44px;
+    height: 44px;
   }
 }
 </style>

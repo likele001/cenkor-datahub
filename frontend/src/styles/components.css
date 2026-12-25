@@ -837,7 +837,7 @@
 .dh-login__pitch,
 .dh-login__foot {
   position: relative;
-  z-index: 1;
+  z-index: var(--dh-z-base);
 }
 
 .dh-login__brand-top {
@@ -1097,6 +1097,7 @@
     width: var(--dh-sidebar-width-mobile);
     max-width: 84vw;
     height: 100vh;
+    height: 100dvh;
     transform: translateX(-100%);
     transition: transform var(--dh-dur-base) var(--dh-ease-enter);
     box-shadow: var(--dh-shadow-4);
@@ -2401,5 +2402,121 @@
 @media (max-width: 640px) {
   .dh-file-input {
     max-width: 100%;
+  }
+}
+
+
+/* ============================================================
+ * Phase 5 · 响应式与可访问性（表格滚动 / 首列吸附 / 触控目标）
+ * ============================================================ */
+.dh-table-scroll:focus-visible {
+  outline: none;
+  box-shadow: var(--dh-focus-ring);
+}
+
+@media (max-width: 900px) {
+  .dh-table-wide {
+    min-width: 860px;
+  }
+
+  /* 宽表在窄屏横向滚动时吸附首列，保留行上下文 */
+  .dh-table-scroll table.table.dh-table-wide th:first-child,
+  .dh-table-scroll table.table.dh-table-wide tbody tr:not(.dh-cdc-expand) > td:first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    z-index: var(--dh-z-sticky);
+    border-right: 1px solid var(--dh-color-border);
+  }
+
+  .dh-table-scroll table.table.dh-table-wide th:first-child {
+    background: var(--dh-table-header-bg);
+  }
+
+  .dh-table-scroll table.table.dh-table-wide tbody tr:not(.dh-cdc-expand) > td:first-child:not([colspan]) {
+    background: var(--dh-color-surface);
+  }
+
+  .dh-table-scroll table.table.dh-table-wide tbody tr:hover > td:first-child:not([colspan]) {
+    background: var(--dh-table-row-hover);
+  }
+
+  .dh-table-scroll table.table.dh-table-wide tbody tr.row-active > td:first-child:not([colspan]) {
+    background: var(--dh-table-row-selected);
+  }
+
+  /* 闭源插件页旧表格未包滚动容器：宿主兜底，使表格自身横向滚动 */
+  .dh-root[data-theme='light'] .table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+
+  .dh-root[data-theme='light'] .table th:first-child,
+  .dh-root[data-theme='light'] .table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: var(--dh-z-sticky);
+  }
+
+  .dh-root[data-theme='light'] .table th:first-child {
+    background: var(--dh-table-header-bg);
+  }
+
+  .dh-root[data-theme='light'] .table tbody td:first-child {
+    background: var(--dh-color-surface);
+  }
+
+  .dh-root[data-theme='light'] .table tbody tr:hover td:first-child {
+    background: var(--dh-table-row-hover);
+  }
+}
+
+@media (max-width: 640px) {
+  /* 触控目标不小于 44px（WCAG 2.5.5 / iOS HIG） */
+  .btn {
+    min-height: 44px;
+  }
+
+  .dh-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .dh-tab {
+    min-height: 44px;
+  }
+
+  .dh-input {
+    height: 44px;
+  }
+
+  .dh-input-wrap__action {
+    width: 40px;
+    height: 40px;
+  }
+
+  .dh-dropdown__item {
+    min-height: 44px;
+  }
+
+  .dh-nav-item {
+    min-height: 44px;
+  }
+
+  .dh-user__trigger {
+    min-height: 44px;
+  }
+
+  .toast__trace-toggle {
+    min-height: 44px;
+  }
+
+  .dh-switch::after {
+    content: '';
+    position: absolute;
+    inset: -13px -6px;
   }
 }
