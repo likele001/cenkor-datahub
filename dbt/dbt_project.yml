@@ -27,4 +27,5 @@ models:
 vars:
   ods_database: datahub_ods
   # 默认只跑 demo 模型；接入真实 cenkor_mes ODS 后用 --vars '{include_mes: true}' 开启
-  include_mes: false
+  include_mes: true
+  include_demo: false
