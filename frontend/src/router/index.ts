@@ -73,6 +73,16 @@ const routes: RouteRecordRaw[] = [
   }
 ]
 
+// 组件示例页仅开发环境注册，生产构建不包含该路由与页面 chunk
+if (import.meta.env.DEV) {
+  routes.push({
+    path: '/dev/ui',
+    name: 'dev-ui',
+    component: () => import('@/pages/dev/UiKitPage.vue'),
+    meta: { public: true, title: 'UI 组件示例' }
+  })
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes

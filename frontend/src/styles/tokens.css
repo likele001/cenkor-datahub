@@ -56,6 +56,8 @@
   --dh-color-danger-solid: #e5484d;
   --dh-color-danger-bg: #fdecec;
   --dh-color-danger-border: #f8c9c9;
+  --dh-color-danger-button: #b42318;
+  --dh-color-danger-button-hover: #97190f;
 
   --dh-color-info: #1e48b4;
   --dh-color-info-solid: #2f62e8;
@@ -215,6 +217,7 @@
   --dh-drawer-width: 520px;
   --dh-drawer-width-narrow: 400px;
   --dh-modal-width: 440px;
+  --dh-modal-width-lg: 520px;
 
   /* ---------- 动效 ---------- */
   --dh-dur-fast: 120ms;
@@ -311,6 +314,8 @@ html[data-theme='dark'] {
   --dh-color-danger-solid: #ef5350;
   --dh-color-danger-bg: #31191b;
   --dh-color-danger-border: #7a3232;
+  --dh-color-danger-button: #c53030;
+  --dh-color-danger-button-hover: #d64545;
 
   --dh-color-info: #9db8ff;
   --dh-color-info-solid: #5e86fa;
