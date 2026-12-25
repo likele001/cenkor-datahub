@@ -2,6 +2,12 @@
 import { reactive, ref, watch } from 'vue'
 
 import { changePassword, updateProfile } from '@/api/auth'
+import DhButton from '@/components/ui/DhButton.vue'
+import DhCode from '@/components/ui/DhCode.vue'
+import DhField from '@/components/ui/DhField.vue'
+import DhIcon from '@/components/ui/DhIcon.vue'
+import DhInput from '@/components/ui/DhInput.vue'
+import DhStatusBadge from '@/components/ui/DhStatusBadge.vue'
 import { notify } from '@/stores/notify'
 import { useUserStore } from '@/stores/user'
 
@@ -80,38 +86,73 @@ async function onChangePassword(): Promise<void> {
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>账号设置</h1>
-      <p class="muted">维护当前登录账号的联系方式与登录密码。</p>
+      <div>
+        <h1>账号设置</h1>
+        <p>维护当前登录账号的联系方式与登录密码。</p>
+        <p class="dh-account-meta">
+          <DhCode>{{ user.profile?.username ?? '—' }}</DhCode>
+          <DhStatusBadge v-for="role in user.profile?.roles ?? []" :key="role" tone="info" dot>
+            {{ role }}
+          </DhStatusBadge>
+        </p>
+      </div>
     </div>
 
-    <div class="account-grid">
+    <div class="dh-split dh-split--even">
       <section class="card">
         <div class="card-head">
           <h2>账号资料</h2>
         </div>
-        <form class="form" @submit.prevent="onSaveProfile">
-          <div class="field">
-            <label>用户名</label>
-            <input :value="user.profile?.username ?? ''" disabled />
-            <p class="hint">用户名不可修改。</p>
+        <form class="dh-account-form" novalidate @submit.prevent="onSaveProfile">
+          <DhField label="用户名" hint="用户名不可修改。">
+            <template #default="{ id, describedBy }">
+              <DhInput
+                :id="id"
+                :aria-describedby="describedBy"
+                :model-value="user.profile?.username ?? ''"
+                disabled
+              />
+            </template>
+          </DhField>
+          <DhField label="显示名">
+            <template #default="{ id }">
+              <DhInput
+                :id="id"
+                v-model="profileForm.display_name"
+                maxlength="64"
+                placeholder="用于界面展示"
+              />
+            </template>
+          </DhField>
+          <DhField label="邮箱">
+            <template #default="{ id }">
+              <DhInput
+                :id="id"
+                v-model="profileForm.email"
+                type="email"
+                maxlength="128"
+                placeholder="name@example.com"
+              />
+            </template>
+          </DhField>
+          <DhField label="手机号">
+            <template #default="{ id }">
+              <DhInput
+                :id="id"
+                v-model="profileForm.phone"
+                maxlength="32"
+                placeholder="联系方式 / 手机号"
+              />
+            </template>
+          </DhField>
+
+          <div v-if="profileError" class="dh-banner dh-banner--danger" role="alert">
+            <DhIcon name="alert" :size="16" />
+            <div class="dh-banner__body">{{ profileError }}</div>
           </div>
-          <div class="field">
-            <label>显示名</label>
-            <input v-model="profileForm.display_name" maxlength="64" placeholder="用于界面展示" />
-          </div>
-          <div class="field">
-            <label>邮箱</label>
-            <input v-model="profileForm.email" type="email" maxlength="128" placeholder="name@example.com" />
-          </div>
-          <div class="field">
-            <label>手机号</label>
-            <input v-model="profileForm.phone" maxlength="32" placeholder="联系方式 / 手机号" />
-          </div>
-          <p v-if="profileError" class="form-error">{{ profileError }}</p>
-          <div class="form-actions">
-            <button class="btn primary" type="submit" :disabled="savingProfile">
-              {{ savingProfile ? '保存中…' : '保存资料' }}
-            </button>
+
+          <div class="dh-account-actions">
+            <DhButton type="submit" variant="primary" :loading="savingProfile">保存资料</DhButton>
           </div>
         </form>
       </section>
@@ -120,25 +161,46 @@ async function onChangePassword(): Promise<void> {
         <div class="card-head">
           <h2>修改密码</h2>
         </div>
-        <form class="form" @submit.prevent="onChangePassword">
-          <div class="field">
-            <label>原密码</label>
-            <input v-model="pwdForm.old_password" type="password" autocomplete="current-password" />
+        <form class="dh-account-form" novalidate @submit.prevent="onChangePassword">
+          <DhField label="原密码">
+            <template #default="{ id }">
+              <DhInput
+                :id="id"
+                v-model="pwdForm.old_password"
+                type="password"
+                autocomplete="current-password"
+              />
+            </template>
+          </DhField>
+          <DhField label="新密码" hint="至少 10 位，且同时包含字母和数字。">
+            <template #default="{ id, describedBy }">
+              <DhInput
+                :id="id"
+                :aria-describedby="describedBy"
+                v-model="pwdForm.new_password"
+                type="password"
+                autocomplete="new-password"
+              />
+            </template>
+          </DhField>
+          <DhField label="确认新密码">
+            <template #default="{ id }">
+              <DhInput
+                :id="id"
+                v-model="pwdForm.confirm"
+                type="password"
+                autocomplete="new-password"
+              />
+            </template>
+          </DhField>
+
+          <div v-if="pwdError" class="dh-banner dh-banner--danger" role="alert">
+            <DhIcon name="alert" :size="16" />
+            <div class="dh-banner__body">{{ pwdError }}</div>
           </div>
-          <div class="field">
-            <label>新密码</label>
-            <input v-model="pwdForm.new_password" type="password" autocomplete="new-password" />
-            <p class="hint">至少 10 位，且同时包含字母和数字。</p>
-          </div>
-          <div class="field">
-            <label>确认新密码</label>
-            <input v-model="pwdForm.confirm" type="password" autocomplete="new-password" />
-          </div>
-          <p v-if="pwdError" class="form-error">{{ pwdError }}</p>
-          <div class="form-actions">
-            <button class="btn primary" type="submit" :disabled="savingPwd">
-              {{ savingPwd ? '提交中…' : '修改密码' }}
-            </button>
+
+          <div class="dh-account-actions">
+            <DhButton type="submit" variant="primary" :loading="savingPwd">修改密码</DhButton>
           </div>
         </form>
       </section>
@@ -147,27 +209,23 @@ async function onChangePassword(): Promise<void> {
 </template>
 
 <style scoped>
-.account-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 16px;
-  align-items: start;
+.dh-account-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--dh-space-2);
 }
 
-.form {
+.dh-account-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--dh-space-4);
 }
 
-.hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.form-actions {
+.dh-account-actions {
   display: flex;
   justify-content: flex-end;
+  padding-top: var(--dh-space-1);
 }
 </style>

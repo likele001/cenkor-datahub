@@ -2170,3 +2170,236 @@
     border-left: none;
   }
 }
+
+/* ============================================================
+ * Phase 4 · 页面通用块（提示条 / 定义列表 / 迷你统计 / 分栏 / 实时指示）
+ * ============================================================ */
+.dh-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--dh-color-info-border);
+  border-radius: var(--dh-radius-md);
+  background: var(--dh-color-info-bg);
+  color: var(--dh-color-info);
+  font: var(--dh-text-sm);
+}
+
+.dh-banner--danger {
+  border-color: var(--dh-color-danger-border);
+  background: var(--dh-color-danger-bg);
+  color: var(--dh-color-danger);
+}
+
+.dh-banner--warn {
+  border-color: var(--dh-color-warning-border);
+  background: var(--dh-color-warning-bg);
+  color: var(--dh-color-warning);
+}
+
+.dh-banner .dh-icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.dh-banner__body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dh-banner__actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+.dh-def {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 10px 12px;
+  margin: 0;
+  font: var(--dh-text-sm);
+}
+
+.dh-def dt {
+  margin: 0;
+  color: var(--dh-color-text-muted);
+}
+
+.dh-def dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--dh-color-text);
+  word-break: break-word;
+}
+
+.dh-mini-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.dh-mini-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--dh-color-border);
+  border-radius: var(--dh-radius-md);
+  background: var(--dh-color-surface-subtle);
+}
+
+.dh-mini-stat__label {
+  color: var(--dh-color-text-muted);
+  font: var(--dh-text-caption);
+}
+
+.dh-mini-stat__value {
+  color: var(--dh-color-text);
+  font: var(--dh-text-h3);
+  font-variant-numeric: tabular-nums;
+}
+
+.dh-link-btn {
+  padding: 0;
+  border: none;
+  border-radius: var(--dh-radius-xs);
+  background: transparent;
+  color: var(--dh-color-link);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.dh-link-btn:hover {
+  color: var(--dh-color-link-hover);
+}
+
+.dh-link-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--dh-focus-ring);
+}
+
+.dh-link-btn:disabled {
+  color: var(--dh-color-text-disabled);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
+.dh-split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--dh-space-4);
+  align-items: start;
+}
+
+.dh-split--even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dh-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  border-radius: var(--dh-radius-xs);
+  color: var(--dh-color-text-muted);
+  font: var(--dh-text-sm);
+}
+
+.dh-back-link:hover {
+  color: var(--dh-color-link);
+  text-decoration: none;
+}
+
+.dh-realtime {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dh-color-text-muted);
+  font: var(--dh-text-caption);
+}
+
+.dh-realtime__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--dh-radius-full);
+  background: var(--dh-color-success-solid);
+  box-shadow: 0 0 0 3px var(--dh-color-success-bg);
+  animation: dh-pulse 1.6s ease-in-out infinite;
+}
+
+.dh-realtime.is-paused .dh-realtime__dot {
+  background: var(--dh-color-neutral-solid);
+  box-shadow: none;
+  animation: none;
+}
+
+@keyframes dh-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.dh-panel {
+  padding-top: var(--dh-space-5);
+}
+
+@media (max-width: 1023px) {
+  .dh-split,
+  .dh-split--even {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .dh-def {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+}
+
+/* Phase 4 · 原生文件选择样式化（扩展安装） */
+.dh-file-input {
+  max-width: 224px;
+  color: var(--dh-color-text-muted);
+  font: var(--dh-text-sm);
+  border-radius: var(--dh-radius-sm);
+}
+
+.dh-file-input::file-selector-button {
+  height: var(--dh-control-height);
+  margin-right: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--dh-color-border-control);
+  border-radius: var(--dh-radius-sm);
+  background: var(--dh-color-surface);
+  color: var(--dh-color-text-secondary);
+  font: var(--dh-text-sm);
+  cursor: pointer;
+  transition: background-color var(--dh-dur-fast) var(--dh-ease-enter),
+    border-color var(--dh-dur-fast) var(--dh-ease-enter);
+}
+
+.dh-file-input::file-selector-button:hover {
+  background: var(--dh-color-surface-hover);
+}
+
+.dh-file-input:focus-visible {
+  outline: none;
+  box-shadow: var(--dh-focus-ring);
+}
+
+@media (max-width: 640px) {
+  .dh-file-input {
+    max-width: 100%;
+  }
+}
