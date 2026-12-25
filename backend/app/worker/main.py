@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func
 
-from app.config import settings
+from app.config import enforce_prod_secret, settings
 from app.core.heartbeat import write_heartbeat
 from app.db import SessionLocal
 from app.models.sync import DataSource, SyncJob, SyncRun
@@ -108,6 +108,7 @@ def _beat() -> None:
 
 
 def main() -> int:
+    enforce_prod_secret()
     parser = argparse.ArgumentParser(description="Cenkor DataHub worker")
     parser.add_argument("--once", default=None, metavar="JOB_KEY", help="立即执行单个任务并退出")
     parser.add_argument(

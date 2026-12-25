@@ -6,6 +6,7 @@
 - C-01 可观测性：Prometheus 文本指标 `/metrics`（HTTP 延迟/错误率、任务运行、队列、PG/CH/MinIO 探活、进程与磁盘），内网或 Token 访问控制
 - C-02 同步任务告警：失败/恢复通知、静默窗与 `sync_alert` 记录，支持 Webhook / 多通道投递
 - C-03 安全基线：登录失败锁定、密码复杂度校验、登录/查询/市场限流
+- C-03 补充（生产密钥加固）：`APP_ENV=prod` 下弱 `APP_SECRET_KEY`（为空 / 示例占位值 / 短于 48 位）由 API、worker、cdc-listener 启动时直接拒绝；`deploy/native/install.sh` 与宝塔安装步骤改为首次部署自动生成 48+ 位随机密钥；FAQ 新增第 38 条处置说明
 - C-05 数据接入 CRUD：数据源/连接/同步任务管理接口与前端页面
 - C-06 任务中心：运行记录、手动触发、重试与状态筛选
 - C-07~C-09 连接器扩展：Kafka、Oracle、达梦、金仓、GaussDB、S3、OSS 等；ODS 写入与 TTL 修复

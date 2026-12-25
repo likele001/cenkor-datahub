@@ -39,7 +39,7 @@ from app.api.v1 import (
     users,
     ws,
 )
-from app.config import settings
+from app.config import enforce_prod_secret, settings
 from app.core import enterprise as enterprise_hooks
 from app.core.audit import set_trace_id
 from app.core.errors import ApiError
@@ -209,6 +209,7 @@ app.include_router(ws.router, prefix="/api")
 
 @app.on_event("startup")
 def on_startup() -> None:
+    enforce_prod_secret()
     manager.startup(app)
     logger.info(
         "[datahub] started version=%s env=%s extensions_enabled=%s",

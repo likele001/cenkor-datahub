@@ -27,7 +27,7 @@ from typing import Any, Callable
 
 from sqlalchemy import text
 
-from app.config import settings
+from app.config import enforce_prod_secret, settings
 from app.connector import registry
 from app.connector.base import ColumnSpec, ConnectorError
 from app.core.crypto import decrypt_json
@@ -631,6 +631,7 @@ class CdcListener:
 
 
 def main(argv: list[str] | None = None) -> int:
+    enforce_prod_secret()
     parser = argparse.ArgumentParser(description="Cenkor DataHub CDC Listener")
     parser.add_argument(
         "--interval",

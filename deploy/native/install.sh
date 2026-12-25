@@ -47,6 +47,14 @@ if [[ ! -f "$APP_DIR/backend/.env" ]]; then
 fi
 chmod 600 "$APP_DIR/backend/.env"
 
+# 生产安全（C-03 补充）：首次安装自动生成强随机 APP_SECRET_KEY，
+# 避免客户带着 .env.example 的占位值上线（APP_ENV=prod 下弱密钥会被拒绝启动）
+if grep -qE '^APP_SECRET_KEY=(|dev_only_change_me|change_me_to_a_random_string_at_least_48_chars)$' "$APP_DIR/backend/.env"; then
+  NEW_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+  sed -i "s#^APP_SECRET_KEY=.*#APP_SECRET_KEY=${NEW_SECRET}#" "$APP_DIR/backend/.env"
+  echo "[install] 已自动生成 APP_SECRET_KEY（48+ 字符随机）"
+fi
+
 if [[ ! -x "$VENV_DIR/bin/python3" ]]; then
   if command -v python3.12 >/dev/null 2>&1; then
     python3.12 -m venv "$VENV_DIR"

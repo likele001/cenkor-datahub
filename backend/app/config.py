@@ -162,3 +162,46 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+
+
+# ---- 生产密钥加固（C-03 补充）：APP_ENV=prod 下弱 APP_SECRET_KEY 拒绝启动 ----
+SECRET_MIN_LEN = 48
+# 只拦“明显是示例/占位”的取值，避免误伤客户自选的强口令
+WEAK_SECRET_MARKERS = (
+    "dev_only_change_me",
+    "change_me_to_a_random_string",
+    "change_me",
+    "changeme",
+    "your_secret",
+    "please_change",
+    "test_only",
+)
+
+
+def secret_key_problem(value: str) -> str:
+    """返回弱密钥的具体原因；密钥合格时返回空串。"""
+    v = (value or "").strip()
+    if not v:
+        return "为空"
+    low = v.lower()
+    for marker in WEAK_SECRET_MARKERS:
+        if marker in low:
+            return f"仍是示例/默认值（含「{marker}」）"
+    if len(v) < SECRET_MIN_LEN:
+        return f"长度仅 {len(v)} 位，要求 ≥ {SECRET_MIN_LEN} 位"
+    return ""
+
+
+def enforce_prod_secret() -> None:
+    """生产环境校验 APP_SECRET_KEY；不安全则直接拒绝启动（dev/test 不受影响）。"""
+    if (settings.APP_ENV or "").strip().lower() not in {"prod", "production"}:
+        return
+    problem = secret_key_problem(settings.APP_SECRET_KEY)
+    if not problem:
+        return
+    raise RuntimeError(
+        "APP_SECRET_KEY 不安全：" + problem + "；APP_ENV=prod 下拒绝启动。\n"
+        "修复：生成新密钥并写入 backend/.env 的 APP_SECRET_KEY，然后重启 api/worker/cdc-listener：\n"
+        '  python3 -c "import secrets; print(secrets.token_urlsafe(48))"\n'
+        "注意：更换后所有已签发 JWT 立即失效，所有用户需重新登录。"
+    )

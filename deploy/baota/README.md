@@ -116,6 +116,9 @@ sudo chown -R www:www "$ROOT"
 cd "$ROOT"
 cp deploy/shared/.env.example backend/.env
 # 编辑 backend/.env（DATA_DIR=/www/wwwroot/datahub/data 等）
+# 生成强随机密钥并写入（APP_ENV=prod 下弱密钥会拒绝启动）
+SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
+sed -i "s#^APP_SECRET_KEY=.*#APP_SECRET_KEY=${SECRET}#" backend/.env
 chown www:www backend/.env && chmod 600 backend/.env
 
 # 4) 目录与权限

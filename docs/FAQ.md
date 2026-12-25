@@ -196,3 +196,15 @@ error: metadata-generation-failed
 **处置**：先跑演示数据链路（造数 → ODS 同步 → `dbt run`，命令见 `docs/DEPLOYMENT.md` 第 3 节），再 `docker compose restart api`；启动日志出现 `已导入基线指标 output_qty` 即恢复。
 **说明**：生产环境应跑真实同步 + dbt，而不是演示数据；只要 `datahub_dws` 表存在且口径校验通过，指标种子会幂等导入。
 
+### 38. 生产环境 API 起不来，日志报 `APP_SECRET_KEY 不安全：…；APP_ENV=prod 下拒绝启动`
+**原因**：`APP_ENV=prod` 时启动自检拒绝弱 `APP_SECRET_KEY`——为空、仍是 `.env.example` 的占位值、或短于 48 位都会拦。目的是防止带着示例密钥签发 JWT，导致任何人都能伪造管理员 token。
+**处置**：
+```bash
+SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
+cd /www/wwwroot/datahub
+sudo -u www sed -i "s#^APP_SECRET_KEY=.*#APP_SECRET_KEY=${SECRET}#" backend/.env
+# 宝塔面板重启 Python 项目 datahub；systemd 形态另需 systemctl restart datahub-worker datahub-cdc-listener
+```
+**注意**：换密钥后所有已签发 JWT 立即失效，全部用户需重新登录。`deploy/native/install.sh` 与宝塔安装步骤已改为首次部署自动生成，新装无需手工处理。
+**判据**：`curl -s 127.0.0.1:8610/api/v1/health` 返回 200，`CHK-02` 为 True。
+
