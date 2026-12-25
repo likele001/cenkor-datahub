@@ -4,177 +4,7 @@
  * 本文件只改声明，不改选择器名称。
  * ============================================================ */
 
-/* ---------- 壳层过渡皮肤（Phase 2 重写 MainLayout 后替换为新壳类） ---------- */
-.app-shell {
-  display: flex;
-  min-height: 100vh;
-  background: var(--dh-color-canvas);
-}
-
-.sidebar {
-  width: var(--dh-sidebar-width);
-  flex: 0 0 var(--dh-sidebar-width);
-  height: 100vh;
-  position: sticky;
-  top: 0;
-  z-index: var(--dh-z-sidebar);
-  display: flex;
-  flex-direction: column;
-  background: var(--dh-color-ink);
-  color: var(--dh-ink-text);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: var(--dh-space-3);
-  min-height: 64px;
-  padding: 0 var(--dh-space-4);
-  border-bottom: 1px solid var(--dh-ink-border);
-}
-
-.brand-mark {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--dh-radius-sm);
-  background: var(--dh-color-brand);
-  color: var(--dh-color-text-inverse);
-  font: 700 13px/1 var(--dh-font-sans);
-  letter-spacing: 0.02em;
-}
-
-.brand-mark::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 6px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--dh-ink-on-brand-line);
-}
-
-.brand-mark.large {
-  width: 44px;
-  height: 44px;
-  font-size: 18px;
-}
-
-.brand-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25;
-}
-
-.brand-text strong {
-  color: var(--dh-color-text-inverse);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.brand-text small {
-  color: var(--dh-ink-muted);
-  font-size: 11px;
-}
-
-.nav {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  gap: 2px;
-  padding: var(--dh-space-3) 10px;
-  overflow-y: auto;
-  scrollbar-color: var(--dh-ink-700) transparent;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 36px;
-  padding: 0 var(--dh-space-3);
-  border-radius: var(--dh-radius-md);
-  color: var(--dh-ink-text);
-  font-size: 13.5px;
-  line-height: 20px;
-  text-decoration: none;
-  transition: background-color var(--dh-dur-fast) var(--dh-ease-enter),
-    color var(--dh-dur-fast) var(--dh-ease-enter);
-}
-
-.nav-item:hover {
-  background: var(--dh-ink-800);
-  color: var(--dh-color-text-inverse);
-  text-decoration: none;
-}
-
-.nav-item:focus-visible {
-  outline: none;
-  box-shadow: var(--dh-focus-ring);
-}
-
-.nav-item.active {
-  background: var(--dh-ink-700);
-  color: var(--dh-color-text-inverse);
-  font-weight: 500;
-  box-shadow: inset 3px 0 0 var(--dh-ink-accent);
-}
-
-.sidebar-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--dh-space-2);
-  min-height: 56px;
-  padding: 0 var(--dh-space-4);
-  border-top: 1px solid var(--dh-ink-border);
-  color: var(--dh-ink-muted);
-  font-family: var(--dh-font-mono);
-  font-size: 11px;
-}
-
-.main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: var(--dh-z-sticky);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--dh-space-4);
-  min-height: var(--dh-topbar-height);
-  padding: 0 var(--dh-space-6);
-  background: var(--dh-color-surface);
-  border-bottom: 1px solid var(--dh-color-border);
-}
-
-.crumb {
-  min-width: 0;
-  color: var(--dh-color-text);
-  font: var(--dh-text-h2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
+/* ---------- 内容区（Phase 2 起壳层由 .dh-* 新类承担，此处保留 .content 供兼容） ---------- */
 .content {
   width: 100%;
   max-width: var(--dh-content-max);
@@ -291,7 +121,7 @@
 
 .btn:focus-visible {
   outline: none;
-  border-color: var(--dh-color-brand);
+  border-color: var(--dh-color-focus);
   box-shadow: var(--dh-focus-ring);
 }
 
@@ -554,11 +384,11 @@ textarea.input,
 }
 
 .link {
-  color: var(--dh-color-brand);
+  color: var(--dh-color-link);
 }
 
 .link:hover {
-  color: var(--dh-color-brand-hover);
+  color: var(--dh-color-link-hover);
   text-decoration: underline;
 }
 
@@ -793,51 +623,7 @@ textarea.input,
   grid-column: span 2;
 }
 
-/* ---------- 登录（Phase 2 将改为双栏品牌面） ---------- */
-.login-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--dh-space-6);
-  background: radial-gradient(
-    circle at 20% 20%,
-    var(--dh-login-glow) 0%,
-    var(--dh-ink-900) 55%,
-    var(--dh-ink-950) 100%
-  );
-}
-
-.login-card {
-  width: 380px;
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: var(--dh-space-4);
-  padding: 28px 26px;
-  background: var(--dh-color-surface);
-  border: 1px solid var(--dh-color-border);
-  border-radius: var(--dh-radius-xl);
-  box-shadow: var(--dh-shadow-4);
-}
-
-.login-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--dh-space-3);
-}
-
-.login-brand h1 {
-  font: var(--dh-text-h1);
-  letter-spacing: var(--dh-tracking-h1);
-}
-
-.login-brand p {
-  margin: 0;
-  color: var(--dh-color-text-muted);
-  font-size: 12px;
-  line-height: 18px;
-}
+/* ---------- 登录页样式见 components.css（.dh-login*） ---------- */
 
 /* ---------- Toast ---------- */
 .toast-stack {
@@ -916,44 +702,4 @@ textarea.input,
 .toast-close:hover {
   background: var(--dh-slate-100);
   color: var(--dh-color-text);
-}
-
-/* ---------- 窄屏过渡（Phase 2 移动抽屉上线前：图标轨 + 文字截断，不再用 font-size:0） ---------- */
-@media (max-width: 1023px) {
-  .sidebar {
-    width: var(--dh-sidebar-width-collapsed);
-    flex-basis: var(--dh-sidebar-width-collapsed);
-  }
-
-  .brand {
-    justify-content: center;
-    padding: 0 var(--dh-space-2);
-  }
-
-  .brand-text,
-  .sidebar-foot {
-    display: none;
-  }
-
-  .nav {
-    padding: 10px var(--dh-space-2);
-  }
-
-  .nav-item {
-    justify-content: center;
-    padding: 0 var(--dh-space-1);
-    font-size: 11px;
-    text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .topbar {
-    padding: 0 var(--dh-space-4);
-  }
-
-  .content {
-    padding: var(--dh-space-5) var(--dh-space-4) var(--dh-space-10);
-  }
 }

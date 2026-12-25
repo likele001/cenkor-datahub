@@ -46,13 +46,13 @@ h3 {
 }
 
 a {
-  color: var(--dh-color-brand);
+  color: var(--dh-color-link);
   text-decoration: none;
   transition: color var(--dh-dur-fast) var(--dh-ease-enter);
 }
 
 a:hover {
-  color: var(--dh-color-brand-hover);
+  color: var(--dh-color-link-hover);
 }
 
 code,
@@ -73,7 +73,7 @@ svg {
 }
 
 :focus-visible {
-  outline: 2px solid var(--dh-color-brand);
+  outline: 2px solid var(--dh-color-focus);
   outline-offset: 2px;
 }
 
@@ -102,6 +102,22 @@ svg {
 ::selection {
   background: var(--dh-cobalt-100);
   color: var(--dh-color-text);
+}
+
+html[data-theme='dark'] ::selection {
+  background: var(--dh-cobalt-800);
+  color: var(--dh-white);
+}
+
+html[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: var(--dh-slate-600);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+html[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: var(--dh-slate-500);
+  background-clip: padding-box;
 }
 
 /* 减弱动效：关闭位移与脉冲，仅保留 ≤60ms 的颜色变化 */

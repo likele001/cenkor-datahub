@@ -3,8 +3,15 @@
  * 唯一 token 来源：所有 --dh-* 变量集中在 tokens.css；
  * 其余样式文件只允许引用 token，禁止裸 hex 与裸 z-index。
  * 末尾为旧变量别名映射，供宿主旧类与闭源插件继续使用。
+ *
+ * 主题：
+ *   - 浅色 token 同时挂在 :root 与 [data-theme='light'] 上，
+ *     因此插件页容器加 data-theme="light" 即可在暗色壳层下恢复浅色变量；
+ *   - 暗色仅覆盖宿主页所需的语义变量（html[data-theme='dark']），
+ *     插件页声明暂不支持暗色（MainLayout 对插件路由强制 data-theme="light"）。
  * ============================================================ */
-:root {
+:root,
+[data-theme='light'] {
   color-scheme: light;
 
   /* ---------- 品牌 Cenkor Cobalt ---------- */
@@ -75,6 +82,8 @@
   --dh-ink-border: rgba(255, 255, 255, 0.08);
   --dh-ink-hover: rgba(255, 255, 255, 0.06);
   --dh-ink-on-brand-line: rgba(255, 255, 255, 0.55);
+  --dh-ink-grid: rgba(255, 255, 255, 0.06);
+  --dh-ink-glow: rgba(36, 87, 214, 0.35);
 
   /* ---------- 语义别名 ---------- */
   --dh-color-brand: var(--dh-cobalt-600);
@@ -83,6 +92,11 @@
   --dh-color-brand-soft: var(--dh-cobalt-50);
   --dh-color-brand-soft-hover: var(--dh-cobalt-100);
   --dh-color-brand-border: var(--dh-cobalt-200);
+
+  /* 链接与焦点：浅色与品牌同色；暗色下改用高亮蓝保证 ≥4.5:1 */
+  --dh-color-link: var(--dh-color-brand);
+  --dh-color-link-hover: var(--dh-color-brand-hover);
+  --dh-color-focus: var(--dh-color-brand);
 
   --dh-color-canvas: var(--dh-slate-50);
   --dh-color-surface: var(--dh-white);
@@ -122,6 +136,7 @@
 
   /* ---------- 登录/遮罩/焦点 ---------- */
   --dh-login-glow: #1e3a8a;
+  --dh-topbar-bg: rgba(255, 255, 255, 0.86);
   --dh-overlay: rgba(15, 23, 42, 0.48);
   --dh-focus-ring-color: rgba(36, 87, 214, 0.3);
   --dh-focus-ring: 0 0 0 3px var(--dh-focus-ring-color);
@@ -182,6 +197,7 @@
   /* ---------- 布局尺寸 ---------- */
   --dh-sidebar-width: 232px;
   --dh-sidebar-width-collapsed: 68px;
+  --dh-sidebar-width-mobile: 264px;
   --dh-topbar-height: 56px;
   --dh-topbar-height-mobile: 52px;
   --dh-content-max: 1480px;
@@ -237,4 +253,96 @@
   --danger: var(--dh-color-danger);
   --sidebar-bg: var(--dh-color-ink);
   --radius: var(--dh-radius-lg);
+}
+
+/* ============================================================
+ * 暗色主题（仅宿主页）：html[data-theme='dark'] 时生效。
+ * 只覆盖语义变量，不新增字面量到组件；插件页容器带 data-theme="light"
+ * 会重新命中上方浅色块，因此插件页在暗色壳层下仍保持浅色。
+ * ============================================================ */
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* 表面 */
+  --dh-color-canvas: #0b1220;
+  --dh-color-surface: #111b2e;
+  --dh-color-surface-subtle: #0e1728;
+  --dh-color-surface-hover: #17233a;
+  --dh-color-surface-disabled: #172033;
+
+  /* 边框 */
+  --dh-color-border: #223049;
+  --dh-color-border-strong: #2c3d5c;
+  --dh-color-border-control: #5d7290;
+  --dh-color-border-hover: #7c8ba1;
+  --dh-color-divider: #1b2942;
+
+  /* 文字 */
+  --dh-color-text: #e6ecf5;
+  --dh-color-text-secondary: #b4c0d3;
+  --dh-color-text-muted: #8e9db5;
+  --dh-color-text-placeholder: #6b7c96;
+  --dh-color-text-disabled: #5a6a82;
+  --dh-color-text-inverse: #ffffff;
+
+  /* 品牌 */
+  --dh-color-brand: #2f62e8;
+  --dh-color-brand-hover: #3869ee;
+  --dh-color-brand-active: #2457d6;
+  --dh-color-brand-soft: #16264a;
+  --dh-color-brand-soft-hover: #1c3160;
+  --dh-color-brand-border: #2a4380;
+  --dh-color-link: #8fadff;
+  --dh-color-link-hover: #baceff;
+  --dh-color-focus: #8fadff;
+
+  /* 语义色（文字角色在暗底 ≥4.5:1；-bg/-border 为暗色浅底） */
+  --dh-color-success: #3ecf8e;
+  --dh-color-success-solid: #34c98a;
+  --dh-color-success-bg: #10281f;
+  --dh-color-success-border: #1f5c43;
+
+  --dh-color-warning: #f0b15a;
+  --dh-color-warning-solid: #f59e0b;
+  --dh-color-warning-bg: #2f2312;
+  --dh-color-warning-border: #6e5222;
+
+  --dh-color-danger: #f79b94;
+  --dh-color-danger-solid: #ef5350;
+  --dh-color-danger-bg: #31191b;
+  --dh-color-danger-border: #7a3232;
+
+  --dh-color-info: #9db8ff;
+  --dh-color-info-solid: #5e86fa;
+  --dh-color-info-bg: #17264a;
+  --dh-color-info-border: #344f92;
+
+  --dh-color-neutral: #b4c0d3;
+  --dh-color-neutral-solid: #7c8ba1;
+  --dh-color-neutral-bg: #1b2942;
+  --dh-color-neutral-border: #33445f;
+
+  /* 强调 */
+  --dh-color-accent: #f59e0b;
+  --dh-color-accent-text: #f0b15a;
+
+  /* 表格 */
+  --dh-table-header-bg: #0e1728;
+  --dh-table-row-hover: #17233a;
+  --dh-table-row-selected: #172a52;
+
+  /* 遮罩 / 顶栏 / 焦点环 */
+  --dh-topbar-bg: rgba(11, 18, 32, 0.82);
+  --dh-overlay: rgba(2, 6, 15, 0.66);
+  --dh-focus-ring-color: rgba(107, 147, 255, 0.45);
+
+  /* 阴影 */
+  --dh-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --dh-shadow-2: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --dh-shadow-3: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --dh-shadow-4: 0 24px 56px rgba(0, 0, 0, 0.6);
+
+  /* 旧变量别名同步（别名在 :root 已解析为 var()，此处随语义变量自动更新，
+     仅需覆盖直接写死的 --ok/--warn/--danger 之外的项） */
+  --sidebar-bg: #0b1220;
 }
