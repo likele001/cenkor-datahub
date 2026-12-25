@@ -109,10 +109,10 @@ RESULT: PASS（html 兜底被识别）
 
 ---
 
-## UI 改版验收（2026-12-25，Phase 0–6，版本保持 0.2.0）
+## UI 改版验收（2026-12-25，Phase 0–7，版本保持 0.2.0）
 
 > 设计规范：[frontend/DESIGN.md](../../frontend/DESIGN.md) · 方案：[DataHub-前端UI现状分析与新UI开发方案](../DataHub-前端UI现状分析与新UI开发方案-20261225.md)
-> 线上：`https://datahub.023ent.net`（宝塔形态 vm43），回滚包：`/tmp/p5_fe_dist_backup.tgz`（另有 p0–p4 各阶段备份）
+> 线上：`https://datahub.023ent.net`（宝塔形态 vm43），回滚包：`/tmp/p7_fe_dist_backup.tgz`（另有 p0–p6 各阶段备份）
 
 ### 已确认决策
 
@@ -146,10 +146,14 @@ RESULT: PASS（html 兜底被识别）
 | UI-16 | 体积：主 CSS `index-QWTmina9.css` raw 63,102 B / **gzip 11,023 B（≤30 KB）**；主 JS `index-ClA1g0cj.js` gzip 92,907 B（较 Phase 3 +约 0.3 KB） | `vite build` + `gzip -c` | **PASS** |
 | UI-17 | 工程门禁：`npm run type-check` 0 error、`npm run build` 通过、`scripts/guard.sh` PASS、`delivery_check.sh` **69/69 PASS**、`post-deploy-check.sh --form baota` **16/16 PASS**、`/health/deep` `all_ok=true` version 0.2.0 | 线上执行 | **PASS** |
 | UI-18 | CDC 回归：`smoke_cdc.py` **32 项 PASS**、`smoke_cdc_e2e.py` **16 项 PASS** | 线上执行 | **PASS** |
+| UI-19 | 字体自托管：`document.fonts` 两组 face 均 `loaded`（Inter 100–900 / JetBrains Mono 100–800）；`document.fonts.check` 三项 `true`；`body` 计算字体首项 `Inter`、`.dh-code` 首项 `JetBrains Mono` | CDP `/`（生产） | **PASS** |
+| UI-20 | 无外链与字体传输：跨域请求 **0**；两个 woff2 均由本域返回 `200 font/woff2`（48,368 B / 40,404 B，合计 88.8 KB ≤110 KB）；控制台 0 error/0 warning；`font-display: swap` 无遮挡文字 | CDP Network/Log | **PASS** |
+| UI-21 | 暗色范围声明：暗色偏好下宿主页无说明条且 `html[data-theme=dark]`；插件页 `/ext/data-service` 根节点 `data-theme=light`（背景 `rgb(244,246,250)`）、左下角 `role=note` 说明条（可关闭，重进重现），主题按钮 `title` 与用户下拉提示文案同步；390 视口说明条不溢出（`doc=390`），宿主页不出现 | CDP 1440/390 | **PASS** |
+| UI-22 | Phase 7 体积与门禁：主 CSS `index-Da52TFby.css` raw 65,137 B / **gzip 11,243 B（≤30 KB）**；主 JS gzip 93.56 KB；`type-check` 0 error；`guard.sh` PASS、`delivery_check.sh` 69/69 PASS、`post-deploy-check.sh --form baota` 16/16 PASS、`/health/deep` `all_ok=true` 16/16 | 构建 + 线上执行 | **PASS** |
 
 ### 发布与回滚
 
-- 前端产物打包仅包含 `VERSION / index.html / build-info.json / assets`，不覆盖 `.app-assets/.htaccess/.user.ini/.well-known`。
-- 每次发布前备份 `dist` 为 `/tmp/pN_fe_dist_backup.tgz`，替换后 `chown -R www:www`；回滚 = 解压备份 + 还原 `assets`，无需重启 API。
-- 源码提交：`likele001/cenkor-datahub` 主线 `main`（Phase 1 `65860d1` → Phase 2 `9735cd3` → Phase 3 `6c153cb` → Phase 4 `f889b5c`/`908949e` → Phase 5 `79a4274`/`6ebac5e`）。
-- 补充说明：暗色主题仅覆盖宿主页面；闭源扩展页因硬编码浅色由宿主强制浅色渲染，扩展侧改用 `var(--primary)`/`--dh-*` 后可在后续版本统一暗色。
+- 前端产物打包包含 `VERSION / index.html / build-info.json / assets / fonts`（`fonts/` 为 OFL 许可文本），不覆盖 `.app-assets/.htaccess/.user.ini/.well-known`。
+- 每次发布前备份 `dist` 为 `/tmp/pN_fe_dist_backup.tgz`（Phase 7 起备份含 `fonts`），替换后 `chown -R www:www`；回滚 = 解压备份 + 还原 `assets`/`fonts`，无需重启 API。
+- 源码提交：`likele001/cenkor-datahub` 主线 `main`（Phase 1 `65860d1` → Phase 2 `9735cd3` → Phase 3 `6c153cb` → Phase 4 `f889b5c`/`908949e` → Phase 5 `79a4274`/`6ebac5e` → Phase 6 `8f6448f` → Phase 7 见 `git log`）。
+- 补充说明：暗色主题仅覆盖宿主页面；闭源扩展页因硬编码浅色由宿主强制浅色渲染，并在扩展页左下角给出一次性说明（`.dh-theme-note`），扩展侧改用 `var(--primary)`/`--dh-*` 后可在后续版本统一暗色。

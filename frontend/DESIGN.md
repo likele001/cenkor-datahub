@@ -1,6 +1,6 @@
 # Cenkor DataHub 前端设计规范（DESIGN.md）
 
-> 版本：v1.0（2026-12-25）· 适用：`frontend/src` 宿主页面与 `components/ui` 原语库
+> 版本：v1.1（2026-12-25）· 适用：`frontend/src` 宿主页面与 `components/ui` 原语库
 > 风格代号：**Calm Precision · 精密控制台**（冷静、精确、可追溯的工业数据控制台）
 > 唯一实现来源：`frontend/src/styles/tokens.css`；本文件是设计约束与 Agent 复用说明，不替代令牌文件。
 
@@ -12,13 +12,13 @@
 - **五个标志元素**
   1. **深墨侧栏（Ink）**：`#0e1626` 底、`rgba(255,255,255,.08)` 分隔线、激活项左侧 3px 高亮描边。
   2. **钴蓝品牌（Cenkor Cobalt）**：主按钮/链接/焦点使用 `#2457D6`（hover `#1e48b4`），不做大面积铺色。
-  3. **等宽标识**：Key、版本、cron、trace、checkpoint 等技术文本用 JetBrains Mono 栈（Phase 7 自托管）。
+  3. **等宽标识**：Key、版本、cron、trace、checkpoint 等技术文本用自托管 JetBrains Mono（latin 子集）。
   4. **克制的状态色**：绿/琥珀/红仅用于状态点、徽标、告警条；文字角色对白底 ≥4.5:1。
   5. **干净的表格语法**：表头浅灰底 + overline 小字、行 hover 冷灰、数字列 `tabular-nums` 右对齐。
 - **主题模式**
   - 浅色：默认（`:root, [data-theme='light']`）。
   - 暗色：`html[data-theme='dark']`，**仅宿主页面**生效；顶栏/侧栏/画布/卡片/表格/弹层全部跟随。
-  - **插件页声明**：闭源插件页 `src` 硬编码浅色，本期不跟随暗色；宿主在插件路由容器上强制 `data-theme="light"`（`App.vue`），保证插件页在暗色壳层下仍为可读浅色。暗色文案/引导中应注明「扩展页暂不支持暗色」。
+  - **插件页声明**：闭源插件页硬编码浅色，本期不跟随暗色；宿主在插件路由容器上强制 `data-theme="light"`（`App.vue`），保证插件页在暗色壳层下仍为可读浅色。暗色偏好在扩展页触发三处声明：左下角 `.dh-theme-note` 说明条（`role=note`，可关闭、不持久化）、顶栏主题按钮 `title`、用户下拉 `.dh-dropdown__hint`。
   - 主题偏好持久化于 `localStorage['datahub.ui.theme']`；首次访问跟随 `prefers-color-scheme`。
 
 ## 2. Palette（色彩令牌）
@@ -96,7 +96,12 @@
 
 - 字重仅 400 / 500 / 600 / 700（KPI/Display 允许 700），不引入更多档位。
 - 字体栈：`'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif`；等宽：`'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`。
-- Inter / JetBrains Mono 采用自托管 woff2 子集 + `font-display: swap`（无外链 CDN，满足离线与 CSP）。
+- **字体自托管（Phase 7）**：`src/styles/fonts.css` 在样式入口首位引入，声明两组 `@font-face`（`format('woff2-variations')`、`font-display: swap`、官方 latin `unicode-range`）：
+  - `Inter`：wght `100 900` 可变，`inter-latin-wght-normal.woff2` 48.4 KB（`@fontsource-variable/inter@5.3.2`）
+  - `JetBrains Mono`：wght `100 800` 可变，`jetbrains-mono-latin-wght-normal.woff2` 40.4 KB（`@fontsource-variable/jetbrains-mono@5.3.1`）
+  - 源文件位于 `src/assets/fonts/`，经 Vite 哈希后从本域 `/assets/*.woff2` 提供；**不引用任何外部 CDN**，满足离线/内网部署与 `font-src 'self'`。
+  - 中文与拉丁扩展字符由字体栈后续系统字体回退（PingFang SC / HarmonyOS Sans SC / Microsoft YaHei / Noto Sans CJK SC）；字重只使用 400/500/600/700，禁止再引入新字族或新字重文件。
+  - 许可：SIL Open Font License 1.1，全文随产物发布在 `/fonts/OFL-Inter.txt`、`/fonts/OFL-JetBrainsMono.txt`。
 - 数字：表格数字列右对齐 + `font-variant-numeric: tabular-nums`；时间/ID/Key/cron 用等宽。
 
 ## 4. Components（组件原语与状态）

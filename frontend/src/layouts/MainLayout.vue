@@ -55,6 +55,11 @@ const initials = computed(() => {
 const themeLabel = computed(() =>
   ui.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'
 )
+// 暗色仅宿主页生效：按钮原生提示 + 用户下拉说明双重声明（扩展页固定浅色）
+const themeTitle = computed(
+  () =>
+    `${themeLabel.value}（深色主题仅作用于宿主页面，扩展页面保持浅色）`
+)
 
 const crumbs = computed<Crumb[]>(() => {
   const name = route.name as string | undefined
@@ -339,7 +344,7 @@ onBeforeUnmount(() => {
             class="dh-icon-btn"
             type="button"
             :aria-label="themeLabel"
-            :title="themeLabel"
+            :title="themeTitle"
             @click="ui.toggleTheme()"
           >
             <DhIcon :name="ui.theme === 'dark' ? 'sun' : 'moon'" :size="18" />
@@ -367,6 +372,10 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="roles.length > 0" class="dh-dropdown__roles">
                 <span v-for="role in roles" :key="role" class="badge badge--neutral">{{ role }}</span>
+              </div>
+              <div class="dh-dropdown__hint">
+                <DhIcon name="info" :size="12" />
+                <span>深色主题仅作用于宿主页面，扩展页面保持浅色</span>
               </div>
               <div class="dh-dropdown__sep" role="separator"></div>
               <RouterLink

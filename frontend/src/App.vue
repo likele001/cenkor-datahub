@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 
 import DhCopyButton from '@/components/ui/DhCopyButton.vue'
@@ -8,12 +8,14 @@ import { dismiss, pause, resume, toasts } from '@/stores/notify'
 import { useUiStore } from '@/stores/ui'
 
 // 在应用入口初始化 UI 偏好，登录页同样应用已保存/系统主题
-useUiStore()
+const ui = useUiStore()
 
 const route = useRoute()
 // 闭源插件页为独立顶层路由（不经过 MainLayout），暗色仅宿主页支持：
 // 插件路由容器固定 data-theme="light"，重新命中 tokens.css 的浅色块。
 const isPluginPage = computed(() => Boolean(route.meta.extKey))
+// 暗色偏好下访问扩展页时给出一次性说明（仅当前页面会话内可关闭）
+const themeNoteDismissed = ref(false)
 
 const expandedTrace = reactive<Record<number, boolean>>({})
 
@@ -31,6 +33,22 @@ function toastIcon(type: string): 'check' | 'alert' | 'info' {
 <template>
   <div class="dh-root" :data-theme="isPluginPage ? 'light' : undefined">
     <RouterView />
+    <div
+      v-if="isPluginPage && ui.theme === 'dark' && !themeNoteDismissed"
+      class="dh-theme-note"
+      role="note"
+    >
+      <DhIcon name="info" :size="14" />
+      <span>扩展页面暂不支持深色主题，已保持浅色显示</span>
+      <button
+        class="dh-theme-note__close"
+        type="button"
+        aria-label="关闭主题说明"
+        @click="themeNoteDismissed = true"
+      >
+        <DhIcon name="x" :size="12" />
+      </button>
+    </div>
   </div>
   <div class="toast-stack" aria-live="polite" aria-atomic="false">
     <TransitionGroup name="toast">

@@ -8,7 +8,8 @@
  *   - 浅色 token 同时挂在 :root 与 [data-theme='light'] 上，
  *     因此插件页容器加 data-theme="light" 即可在暗色壳层下恢复浅色变量；
  *   - 暗色仅覆盖宿主页所需的语义变量（html[data-theme='dark']），
- *     插件页声明暂不支持暗色（MainLayout 对插件路由强制 data-theme="light"）。
+ *     插件页声明暂不支持暗色（App.vue 对插件路由强制 data-theme="light"，
+ *     并在暗色偏好下于插件页左下角给出说明，见 .dh-theme-note）。
  * ============================================================ */
 :root,
 [data-theme='light'] {
@@ -150,7 +151,7 @@
   --dh-shadow-4: 0 24px 56px rgba(15, 23, 42, 0.2);
   --dh-shadow-primary-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 
-  /* ---------- 字体 ---------- */
+  /* ---------- 字体（Inter / JetBrains Mono 由 fonts.css 自托管，见 src/assets/fonts） ---------- */
   --dh-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --dh-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,

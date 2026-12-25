@@ -1,4 +1,5 @@
-/* 样式唯一入口：tokens → base → legacy → components → utilities（Vite 会合并为单个 CSS 产物） */
+/* 样式唯一入口：fonts → tokens → base → legacy → components → utilities（Vite 会合并为单个 CSS 产物） */
+@import './fonts.css';
 @import './tokens.css';
 @import './base.css';
 @import './legacy.css';

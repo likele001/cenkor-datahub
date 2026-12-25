@@ -2520,3 +2520,83 @@
     inset: -13px -6px;
   }
 }
+
+/* ============================================================
+ * Phase 7 · 字体自托管与暗色范围声明
+ * ============================================================ */
+/* 扩展页暗色说明：仅当用户偏好深色且停留于闭源插件页时出现（宿主页无此节点） */
+.dh-theme-note {
+  position: fixed;
+  left: var(--dh-space-5);
+  bottom: var(--dh-space-5);
+  z-index: var(--dh-z-toast);
+  display: flex;
+  align-items: center;
+  gap: var(--dh-space-2);
+  max-width: calc(100vw - var(--dh-space-5) - var(--dh-space-5));
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--dh-color-border);
+  border-radius: var(--dh-radius-full);
+  background: var(--dh-color-surface);
+  color: var(--dh-color-text-secondary);
+  font: var(--dh-text-caption);
+  box-shadow: var(--dh-shadow-2);
+}
+
+.dh-theme-note > .dh-icon {
+  flex: none;
+  color: var(--dh-color-text-muted);
+}
+
+.dh-theme-note__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dh-radius-full);
+  background: transparent;
+  color: var(--dh-color-text-muted);
+  cursor: pointer;
+}
+
+.dh-theme-note__close:hover {
+  background: var(--dh-color-surface-hover);
+  color: var(--dh-color-text);
+}
+
+.dh-theme-note__close:focus-visible {
+  outline: 2px solid var(--dh-color-focus);
+  outline-offset: 1px;
+}
+
+/* 用户下拉中的主题生效范围说明（顶栏主题按钮 title 同步） */
+.dh-dropdown__hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 10px 6px;
+  color: var(--dh-color-text-muted);
+  font: var(--dh-text-caption);
+}
+
+.dh-dropdown__hint .dh-icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .dh-theme-note {
+    left: var(--dh-space-3);
+    bottom: var(--dh-space-3);
+    max-width: calc(100vw - var(--dh-space-3) - var(--dh-space-3));
+  }
+
+  .dh-theme-note__close {
+    width: 36px;
+    height: 36px;
+  }
+}
