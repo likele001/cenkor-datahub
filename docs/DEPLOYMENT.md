@@ -1,6 +1,6 @@
 # Cenkor DataHub 部署手册（三形态定稿）
 
-> 权威设计：[datahub-design/11-三形态部署与自检清单.md](../../datahub-design/11-三形态部署与自检清单.md)
+> 权威设计：[datahub-design/11-三形态部署与自检清单.md](../datahub-design/11-三形态部署与自检清单.md)
 > 三形态共用同一份源码、同一份 `.env` key、同一套 alembic 迁移、同一批 16 项自检。
 > 版本：仓库根 `VERSION`（当前 `0.2.0`），API `/api/v1/health` 与前端 `dist/VERSION` 必须一致（CHK-15）。
 

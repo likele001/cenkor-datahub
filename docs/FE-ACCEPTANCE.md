@@ -1,6 +1,6 @@
 # FE-1 ~ FE-7 前端验收记录
 
-> 对应设计：[09-前端页面清单与看板设计器.md](../../datahub-design/09-前端页面清单与看板设计器.md) 第 9 节
+> 对应设计：[09-前端页面清单与看板设计器.md](../datahub-design/09-前端页面清单与看板设计器.md) 第 9 节
 > 环境：宝塔形态（WSL），`VERSION=0.1.0`，扩展 4 个（metric-engine / manufacturing-metrics / governance / dashboard-studio@1.0.1），head=`20261222_1600_dashboard_studio`
 > 自动化脚本：[scripts/verify_fe.py](../scripts/verify_fe.py)（FE-1~FE-4）
 
