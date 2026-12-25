@@ -25,6 +25,24 @@ MinIO + Dagster + dbt），核心平台可独立部署、不依赖任何商业�
 🧩 **扩展与双仓边界**：[`datahub-design/10-扩展宿主与双仓边界.md`](datahub-design/10-扩展宿主与双仓边界.md)
 📦 **版本与发布**：[`docs/RELEASE.md`](docs/RELEASE.md) · [`CHANGELOG.md`](CHANGELOG.md)
 
+## 界面预览
+
+> 新版宿主界面（v0.2.0 · Calm Precision 精密控制台）；设计规范与组件约定见 [`frontend/DESIGN.md`](frontend/DESIGN.md)，验收记录见 [`docs/FE-ACCEPTANCE.md`](docs/FE-ACCEPTANCE.md)。
+
+| 登录（双栏品牌展示） | 首页概览（16 项自检 · KPI · 产量趋势） |
+|---|---|
+| ![登录](docs/screenshots/login.png) | ![首页概览](docs/screenshots/home.png) |
+
+| 数据源详情（4 Tabs · 同步任务 · 实时 CDC 监控） | 用户与角色 |
+|---|---|
+| ![数据源详情](docs/screenshots/source_detail.png) | ![用户与角色](docs/screenshots/users.png) |
+
+**暗色主题（仅宿主页面）**
+
+<img src="docs/screenshots/home_dark.png" alt="首页概览 · 暗色主题" width="760" />
+
+> 暗色主题仅作用于宿主页面与壳层；闭源扩展页当前保持浅色（宿主对插件路由强制 `data-theme="light"`），扩展改用 `var(--primary)`/`--dh-*` 令牌后可统一跟随。
+
 ## 能力概览
 
 - **数据接入**：数据源 / 连接 / 同步任务管理，覆盖常见关系型数据库、消息队列与对象存储连接器

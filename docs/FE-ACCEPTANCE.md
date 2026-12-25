@@ -106,3 +106,50 @@ RESULT: PASS（html 兜底被识别）
 - `scripts/smoke_m3.py`：**ALL PASS**
 - `scripts/guard.sh`：**GUARD PASS**
 - `post-deploy-check.sh --form baota`：**RESULT: PASS 16/16**
+
+---
+
+## UI 改版验收（2026-12-25，Phase 0–6，版本保持 0.2.0）
+
+> 设计规范：[frontend/DESIGN.md](../../frontend/DESIGN.md) · 方案：[DataHub-前端UI现状分析与新UI开发方案](../DataHub-前端UI现状分析与新UI开发方案-20261225.md)
+> 线上：`https://datahub.023ent.net`（宝塔形态 vm43），回滚包：`/tmp/p5_fe_dist_backup.tgz`（另有 p0–p4 各阶段备份）
+
+### 已确认决策
+
+| 决策项 | 结论 |
+|---|---|
+| 菜单分组 | 采用推荐分组：工作台（首页概览/数据源/指标工作台）· 数据资产（数据集/资产目录/血缘图/指标包/看板工作室）· 治理（质量规则/预警规则/事件订阅）· 智能应用（AI 问数/AI 模型与用量/数据服务/异步导出）· 企业（企业增强）· 系统（扩展管理/用户与角色）；`关于` 收进用户下拉与侧栏底部版本号 |
+| 字体 | 自托管 Inter / JetBrains Mono woff2 子集（`font-display: swap`，无外链） |
+| 浏览器基线 | Chromium / Edge ≥ 100（仅使用 CSS 变量、Grid/Flex、`:focus-visible`，不使用 `:has()`/`color-mix()`） |
+| 暗色主题 | 本期纳入，**仅宿主页**；插件页保持浅色（`App.vue` 对 `meta.extKey` 路由强制 `data-theme="light"`），并在文档中声明「扩展页暂不支持暗色」 |
+
+### 验收结果
+
+| 编号 | 验收点 | 方式 | 结果 |
+|---|---|---|---|
+| UI-0 | 闭源插件语法修复与重新打包（`data-service@1.1.1`、`enterprise@1.1.1` 等 7 插件 + core）、`pack.py` 语法校验、`ext_registry` 7 个 enabled、控制台 0 error | `check_plugin_syntax` + 线上 `check:assets` + CDP | **PASS** |
+| UI-1 | 令牌唯一源：`tokens.css` 含 `--dh-*` 与 12 个旧变量别名；`legacy.css` 21 个旧类重绘；页面 scoped 无裸 hex / 裸 z-index | 静态 grep + 构建 | **PASS** |
+| UI-2 | 对比度：浅色 19 对 + 暗色矩阵全部 ≥4.5:1（正文/辅助/链接/按钮），控件边框 ≥3:1 | `contrast_check.mjs` | **PASS** |
+| UI-3 | 新壳层：6 组 18 项菜单（4 开源 + 14 插件注入）、面包屑、用户下拉（账号设置/关于/退出登录）、折叠持久化、暗色切换、登录双栏、403/404 | CDP 1440×900 | **PASS** |
+| UI-4 | 移动抽屉（390）：开合、`aria-expanded`、遮罩、焦点入抽屉、Esc 关闭并归还汉堡焦点、body 锁滚恢复 | CDP 390×844 | **PASS** |
+| UI-5 | 暗色下插件页保持浅色：`.dh-root[data-theme=light]` 下卡片底色 `rgb(255,255,255)`、文字 `rgb(15,23,42)` | CDP `/ext/data-service` | **PASS** |
+| UI-6 | FE-6：禁用 `ai-query` 菜单项消失，重新启用后恢复 18 项 | API + 浏览器 | **PASS** |
+| UI-7 | 原语库：21 个 `Dh*` 组件 + `useOverlay` + 图标集 44 个；`/dev/ui` 仅 DEV 路由（生产 chunk 不存在） | `vite build` 产物 + `/dev/ui` 交互 | **PASS** |
+| UI-8 | 数据源详情：4 Tab（`?tab=` 刷新保留）、只读 `canWrite` 隐藏全部写按钮、Drawer 11 字段（Key 规则 / JSON 校验 / 自动目标表）、`DhConfirm` 删除与重置断点、CDC 3s 轮询/暂停/展开/看板刷新列 | CDP 交互脚本 | **PASS** |
+| UI-9 | 列表/首页/扩展/用户/账号/关于：搜索清空、分页、连接器 15 个、KPI 4 卡 + 自检 16 项 + 自绘趋势、扩展卸载确认、改密四条校验、版本一致性 CHK-15 | CDP 交互脚本 | **PASS** |
+| UI-10 | 无 `window.confirm/alert`；列表首屏骨架（`delay` 300ms）；Toasts 最多 3 条、hover 暂停、trace 可展开复制 | 静态 grep + 浏览器 | **PASS** |
+| UI-11 | 只读视角（拦截 `/auth/me` 去除 `source:write`/`extension:admin`）：数据源详情无新建任务/行下拉/CDC 启停与重置；扩展路由跳 403 | CDP Fetch 拦截 | **PASS** |
+| UI-12 | 六视口（1440/1280/1024/768/390/360）× 8 页（含插件页）无整页横向滚动、控制台 0 error；390 下宽表容器内滚动 + 首列 sticky；插件旧 `.table` 宿主兜底横向滚动（data-service 390 `doc=390`） | CDP 六视口巡检 | **PASS** |
+| UI-13 | 移动触控：`.btn`/`.dh-icon-btn`/`.dh-input`/`.dh-tab`/分页 ≥44px，`DhSwitch` 伪元素命中区 44px；Drawer 390 全屏 390×844 | CDP 390 | **PASS** |
+| UI-14 | 键盘全流程：登录 Tab 顺序与空格提交 → 跳过导航聚焦 `main` → 导航/列表回车进入 → Tabs ←/→ 切换并同步 `?tab=` → 下拉 ↑/↓/Esc 焦点归还 → 确认框 Esc 关闭焦点回触发按钮 → Drawer 键盘打开/Shift+Tab 圈定/Esc 归还 | CDP 键盘事件 | **PASS** |
+| UI-15 | 可访问性静态审计（9 页）：交互元素无缺失可访问名、`th scope` 齐全、无重复 id、单 h1、`lang=zh-CN`、标题唯一、Tab 与 `tabpanel` 关联完整、无 `<img>` 缺 alt | CDP 脚本 | **PASS** |
+| UI-16 | 体积：主 CSS `index-QWTmina9.css` raw 63,102 B / **gzip 11,023 B（≤30 KB）**；主 JS `index-ClA1g0cj.js` gzip 92,907 B（较 Phase 3 +约 0.3 KB） | `vite build` + `gzip -c` | **PASS** |
+| UI-17 | 工程门禁：`npm run type-check` 0 error、`npm run build` 通过、`scripts/guard.sh` PASS、`delivery_check.sh` **69/69 PASS**、`post-deploy-check.sh --form baota` **16/16 PASS**、`/health/deep` `all_ok=true` version 0.2.0 | 线上执行 | **PASS** |
+| UI-18 | CDC 回归：`smoke_cdc.py` **32 项 PASS**、`smoke_cdc_e2e.py` **16 项 PASS** | 线上执行 | **PASS** |
+
+### 发布与回滚
+
+- 前端产物打包仅包含 `VERSION / index.html / build-info.json / assets`，不覆盖 `.app-assets/.htaccess/.user.ini/.well-known`。
+- 每次发布前备份 `dist` 为 `/tmp/pN_fe_dist_backup.tgz`，替换后 `chown -R www:www`；回滚 = 解压备份 + 还原 `assets`，无需重启 API。
+- 源码提交：`likele001/cenkor-datahub` 主线 `main`（Phase 1 `65860d1` → Phase 2 `9735cd3` → Phase 3 `6c153cb` → Phase 4 `f889b5c`/`908949e` → Phase 5 `79a4274`/`6ebac5e`）。
+- 补充说明：暗色主题仅覆盖宿主页面；闭源扩展页因硬编码浅色由宿主强制浅色渲染，扩展侧改用 `var(--primary)`/`--dh-*` 后可在后续版本统一暗色。
