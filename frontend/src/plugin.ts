@@ -128,8 +128,13 @@ async function doLoadPlugins(
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       failed.push({ key: row.key, reason })
-      notify('error', `插件 ${row.key} 加载失败：${reason}`)
+      // 原始异常只进控制台与状态对象，界面统一友好文案，避免把 JS 报错直接抛给用户
+      console.warn(`[plugin] ${row.key} 加载失败：${reason}`)
     }
+  }
+  if (failed.length > 0) {
+    const keys = failed.map((item) => item.key).join('、')
+    notify('error', `插件 ${keys} 加载失败，相关菜单已隐藏，请联系管理员`)
   }
   return { loaded, failed }
 }
