@@ -1,0 +1,54 @@
+/* ============================================================
+ * Utilities · 少量工具类（布局辅助与无障碍）
+ * ============================================================ */
+.sr-only,
+.dh-sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.dh-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.dh-row {
+  display: flex;
+  align-items: center;
+}
+
+.dh-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.dh-gap-1 {
+  gap: var(--dh-space-1);
+}
+
+.dh-gap-2 {
+  gap: var(--dh-space-2);
+}
+
+.dh-gap-3 {
+  gap: var(--dh-space-3);
+}
+
+.dh-gap-4 {
+  gap: var(--dh-space-4);
+}
+
+.dh-gap-5 {
+  gap: var(--dh-space-5);
+}
+
+.dh-gap-6 {
+  gap: var(--dh-space-6);
+}

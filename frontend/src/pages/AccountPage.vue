@@ -147,16 +147,6 @@ async function onChangePassword(): Promise<void> {
 </template>
 
 <style scoped>
-.page-head h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-}
-
-.page-head p {
-  margin: 0;
-  font-size: 13px;
-}
-
 .account-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -164,20 +154,10 @@ async function onChangePassword(): Promise<void> {
   align-items: start;
 }
 
-.card-head h2 {
-  margin: 0;
-  font-size: 15px;
-}
-
 .form {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.field input:disabled {
-  background: #f5f5f5;
-  color: var(--text-muted);
 }
 
 .hint {

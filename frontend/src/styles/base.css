@@ -1,0 +1,117 @@
+/* ============================================================
+ * Base · reset 补充、排版、焦点、滚动条、选区、减弱动效
+ * 只使用 tokens.css 中的变量
+ * ============================================================ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--dh-color-canvas);
+  scrollbar-color: var(--dh-slate-300) transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--dh-color-canvas);
+  color: var(--dh-color-text);
+  font: var(--dh-text-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1 {
+  margin: 0;
+  color: var(--dh-color-text);
+  font: var(--dh-text-h1);
+  letter-spacing: var(--dh-tracking-h1);
+}
+
+h2 {
+  margin: 0;
+  color: var(--dh-color-text);
+  font: var(--dh-text-h2);
+}
+
+h3 {
+  margin: 0;
+  color: var(--dh-color-text);
+  font: var(--dh-text-h3);
+}
+
+a {
+  color: var(--dh-color-brand);
+  text-decoration: none;
+  transition: color var(--dh-dur-fast) var(--dh-ease-enter);
+}
+
+a:hover {
+  color: var(--dh-color-brand-hover);
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--dh-font-mono);
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+/* 键盘焦点：鼠标点击不出现外圈，Tab 聚焦可见 */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--dh-color-brand);
+  outline-offset: 2px;
+}
+
+/* 滚动条（Chromium 细滚动条） */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--dh-slate-300);
+  border: 2px solid transparent;
+  border-radius: var(--dh-radius-full);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--dh-slate-400);
+  background-clip: padding-box;
+}
+
+::selection {
+  background: var(--dh-cobalt-100);
+  color: var(--dh-color-text);
+}
+
+/* 减弱动效：关闭位移与脉冲，仅保留 ≤60ms 的颜色变化 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 60ms !important;
+    scroll-behavior: auto !important;
+  }
+}

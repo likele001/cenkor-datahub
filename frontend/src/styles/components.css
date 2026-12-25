@@ -1,0 +1,45 @@
+/* ============================================================
+ * Components · 新宿主 UI 原语的样式类（.dh-*）
+ * Phase 1 先提供基础程序类（spinner / skeleton）；
+ * Phase 3 随 src/components/ui/*.vue 补齐按钮、输入、弹窗、抽屉等组件类。
+ * 所有取值来自 tokens.css。
+ * ============================================================ */
+.dh-spinner {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--dh-radius-full);
+  animation: dh-spin 0.7s var(--dh-ease-linear) infinite;
+}
+
+@keyframes dh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.dh-skeleton {
+  display: block;
+  border-radius: var(--dh-radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--dh-slate-100) 25%,
+    var(--dh-slate-50) 37%,
+    var(--dh-slate-100) 63%
+  );
+  background-size: 400% 100%;
+  animation: dh-shimmer 1.4s ease infinite;
+}
+
+@keyframes dh-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+
+  100% {
+    background-position: 0 50%;
+  }
+}

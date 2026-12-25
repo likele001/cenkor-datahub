@@ -1,0 +1,240 @@
+/* ============================================================
+ * Design Tokens · Cenkor DataHub「Calm Precision · 精密控制台」
+ * 唯一 token 来源：所有 --dh-* 变量集中在 tokens.css；
+ * 其余样式文件只允许引用 token，禁止裸 hex 与裸 z-index。
+ * 末尾为旧变量别名映射，供宿主旧类与闭源插件继续使用。
+ * ============================================================ */
+:root {
+  color-scheme: light;
+
+  /* ---------- 品牌 Cenkor Cobalt ---------- */
+  --dh-cobalt-50: #eef3ff;
+  --dh-cobalt-100: #dce6ff;
+  --dh-cobalt-200: #baceff;
+  --dh-cobalt-300: #8fadff;
+  --dh-cobalt-400: #5e86fa;
+  --dh-cobalt-500: #2f62e8;
+  --dh-cobalt-600: #2457d6;
+  --dh-cobalt-700: #1e48b4;
+  --dh-cobalt-800: #1c3c91;
+  --dh-cobalt-900: #1b3676;
+
+  /* ---------- 中性阶 Slate ---------- */
+  --dh-white: #ffffff;
+  --dh-slate-25: #fafbfd;
+  --dh-slate-50: #f4f6fa;
+  --dh-slate-100: #edf1f6;
+  --dh-slate-200: #e2e8f0;
+  --dh-slate-300: #cbd5e1;
+  --dh-slate-400: #94a3b8;
+  --dh-slate-500: #5b6b80;
+  --dh-slate-600: #475569;
+  --dh-slate-700: #334155;
+  --dh-slate-900: #0f172a;
+
+  /* ---------- 语义色 ----------
+   * 默认值（无后缀）取「文字角色」，对白底 ≥4.5:1；
+   * -solid 用于状态点/图形/进度，-bg/-border 用于浅底徽标与告警条。 */
+  --dh-color-success: #0b7a4b;
+  --dh-color-success-solid: #0f9d6b;
+  --dh-color-success-bg: #e7f6ee;
+  --dh-color-success-border: #b7e4cf;
+
+  --dh-color-warning: #9a5b06;
+  --dh-color-warning-solid: #d97706;
+  --dh-color-warning-bg: #fdf3e1;
+  --dh-color-warning-border: #f5d9a8;
+
+  --dh-color-danger: #b42318;
+  --dh-color-danger-solid: #e5484d;
+  --dh-color-danger-bg: #fdecec;
+  --dh-color-danger-border: #f8c9c9;
+
+  --dh-color-info: #1e48b4;
+  --dh-color-info-solid: #2f62e8;
+  --dh-color-info-bg: #eef3ff;
+  --dh-color-info-border: #baceff;
+
+  --dh-color-neutral: #475569;
+  --dh-color-neutral-solid: #94a3b8;
+  --dh-color-neutral-bg: #f1f5f9;
+  --dh-color-neutral-border: #cbd5e1;
+
+  /* ---------- 强调（Signal Amber，仅数据高亮，不做大面积） ---------- */
+  --dh-color-accent: #d97706;
+  --dh-color-accent-text: #9a5b06;
+
+  /* ---------- 导航壳（深墨 Ink） ---------- */
+  --dh-ink-950: #0b1220;
+  --dh-ink-900: #0e1626;
+  --dh-ink-800: #16233a;
+  --dh-ink-700: #1b2a45;
+  --dh-ink-text: #a8b3c4;
+  --dh-ink-muted: #7c8aa0;
+  --dh-ink-accent: #6b93ff;
+  --dh-ink-border: rgba(255, 255, 255, 0.08);
+  --dh-ink-hover: rgba(255, 255, 255, 0.06);
+  --dh-ink-on-brand-line: rgba(255, 255, 255, 0.55);
+
+  /* ---------- 语义别名 ---------- */
+  --dh-color-brand: var(--dh-cobalt-600);
+  --dh-color-brand-hover: var(--dh-cobalt-700);
+  --dh-color-brand-active: var(--dh-cobalt-800);
+  --dh-color-brand-soft: var(--dh-cobalt-50);
+  --dh-color-brand-soft-hover: var(--dh-cobalt-100);
+  --dh-color-brand-border: var(--dh-cobalt-200);
+
+  --dh-color-canvas: var(--dh-slate-50);
+  --dh-color-surface: var(--dh-white);
+  --dh-color-surface-subtle: var(--dh-slate-25);
+  --dh-color-surface-hover: #f6f9fe;
+  --dh-color-surface-disabled: var(--dh-slate-100);
+
+  --dh-color-border: var(--dh-slate-200);
+  --dh-color-border-strong: var(--dh-slate-300);
+  --dh-color-border-control: #7c8ba1;
+  --dh-color-border-hover: var(--dh-slate-400);
+  --dh-color-divider: var(--dh-slate-200);
+
+  --dh-color-text: var(--dh-slate-900);
+  --dh-color-text-secondary: var(--dh-slate-600);
+  --dh-color-text-muted: var(--dh-slate-500);
+  --dh-color-text-placeholder: var(--dh-slate-400);
+  --dh-color-text-disabled: var(--dh-slate-400);
+  --dh-color-text-inverse: var(--dh-white);
+
+  --dh-color-ink: var(--dh-ink-900);
+
+  /* ---------- 表格状态色 ---------- */
+  --dh-table-header-bg: var(--dh-slate-25);
+  --dh-table-row-hover: #f6f9fe;
+  --dh-table-row-selected: #eef3ff;
+
+  /* ---------- 数据可视化色序（8 色） ---------- */
+  --dh-viz-1: #2f62e8;
+  --dh-viz-2: #0ea5a4;
+  --dh-viz-3: #d97706;
+  --dh-viz-4: #7c5ce6;
+  --dh-viz-5: #e0567a;
+  --dh-viz-6: #0f9d6b;
+  --dh-viz-7: #5b7c99;
+  --dh-viz-8: #b8893b;
+
+  /* ---------- 登录/遮罩/焦点 ---------- */
+  --dh-login-glow: #1e3a8a;
+  --dh-overlay: rgba(15, 23, 42, 0.48);
+  --dh-focus-ring-color: rgba(36, 87, 214, 0.3);
+  --dh-focus-ring: 0 0 0 3px var(--dh-focus-ring-color);
+
+  /* ---------- 阴影（4 级） ---------- */
+  --dh-shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --dh-shadow-2: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --dh-shadow-3: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --dh-shadow-4: 0 24px 56px rgba(15, 23, 42, 0.2);
+  --dh-shadow-primary-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+
+  /* ---------- 字体 ---------- */
+  --dh-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --dh-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,
+    'Liberation Mono', monospace;
+
+  /* 字号阶梯（font 简写：weight size/line-height family） */
+  --dh-text-display: 700 28px/36px var(--dh-font-sans);
+  --dh-text-h1: 600 22px/30px var(--dh-font-sans);
+  --dh-text-h2: 600 16px/24px var(--dh-font-sans);
+  --dh-text-h3: 600 14px/20px var(--dh-font-sans);
+  --dh-text-body: 400 14px/22px var(--dh-font-sans);
+  --dh-text-body-strong: 500 14px/22px var(--dh-font-sans);
+  --dh-text-sm: 400 13px/20px var(--dh-font-sans);
+  --dh-text-sm-strong: 500 13px/20px var(--dh-font-sans);
+  --dh-text-caption: 400 12px/18px var(--dh-font-sans);
+  --dh-text-overline: 600 11px/16px var(--dh-font-sans);
+  --dh-text-kpi: 600 28px/34px var(--dh-font-sans);
+  --dh-text-mono: 400 12.5px/18px var(--dh-font-mono);
+
+  --dh-tracking-display: -0.02em;
+  --dh-tracking-h1: -0.01em;
+  --dh-tracking-kpi: -0.01em;
+  --dh-tracking-overline: 0.08em;
+  --dh-tracking-th: 0.02em;
+
+  /* ---------- 间距刻度（4pt 基） ---------- */
+  --dh-space-1: 4px;
+  --dh-space-2: 8px;
+  --dh-space-3: 12px;
+  --dh-space-4: 16px;
+  --dh-space-5: 20px;
+  --dh-space-6: 24px;
+  --dh-space-8: 32px;
+  --dh-space-10: 40px;
+  --dh-space-12: 48px;
+  --dh-space-16: 64px;
+
+  /* ---------- 圆角 ---------- */
+  --dh-radius-xs: 4px;
+  --dh-radius-sm: 6px;
+  --dh-radius-md: 8px;
+  --dh-radius-lg: 12px;
+  --dh-radius-xl: 16px;
+  --dh-radius-full: 999px;
+
+  /* ---------- 布局尺寸 ---------- */
+  --dh-sidebar-width: 232px;
+  --dh-sidebar-width-collapsed: 68px;
+  --dh-topbar-height: 56px;
+  --dh-topbar-height-mobile: 52px;
+  --dh-content-max: 1480px;
+  --dh-control-height: 32px;
+  --dh-control-height-sm: 28px;
+  --dh-control-height-lg: 40px;
+  --dh-field-height: 36px;
+  --dh-touch-target: 44px;
+  --dh-card-padding: 20px;
+  --dh-card-padding-compact: 16px;
+  --dh-table-header-height: 40px;
+  --dh-table-row-height: 44px;
+  --dh-table-cell-pad-y: 10px;
+  --dh-table-cell-pad-x: 12px;
+  --dh-drawer-width: 520px;
+  --dh-drawer-width-narrow: 400px;
+  --dh-modal-width: 440px;
+
+  /* ---------- 动效 ---------- */
+  --dh-dur-fast: 120ms;
+  --dh-dur-base: 180ms;
+  --dh-dur-slow: 240ms;
+  --dh-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dh-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dh-ease-linear: linear;
+
+  /* ---------- 层级 ---------- */
+  --dh-z-base: 0;
+  --dh-z-sticky: 10;
+  --dh-z-sidebar: 20;
+  --dh-z-dropdown: 30;
+  --dh-z-drawer-backdrop: 40;
+  --dh-z-drawer: 50;
+  --dh-z-modal-backdrop: 60;
+  --dh-z-modal: 70;
+  --dh-z-toast: 80;
+  --dh-z-tooltip: 90;
+
+  /* ============================================================
+   * 旧变量别名（必须保留：宿主旧类与闭源插件继续使用）
+   * 注意：--ok/--warn/--danger 默认映射为文字角色（≥4.5:1），
+   * 实心状态点请使用 --dh-color-*-solid。
+   * ============================================================ */
+  --bg: var(--dh-color-canvas);
+  --panel: var(--dh-color-surface);
+  --border: var(--dh-color-border);
+  --text: var(--dh-color-text);
+  --text-muted: var(--dh-color-text-muted);
+  --primary: var(--dh-color-brand);
+  --primary-dark: var(--dh-color-brand-hover);
+  --ok: var(--dh-color-success);
+  --warn: var(--dh-color-warning);
+  --danger: var(--dh-color-danger);
+  --sidebar-bg: var(--dh-color-ink);
+  --radius: var(--dh-radius-lg);
+}

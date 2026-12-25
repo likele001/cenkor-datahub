@@ -658,11 +658,6 @@ onBeforeUnmount(() => {
   margin-right: 4px;
 }
 
-.badge-cdc {
-  background: #ecfdf5;
-  color: #047857;
-}
-
 .cdc-summary {
   font-size: 12px;
 }
@@ -678,14 +673,6 @@ onBeforeUnmount(() => {
 .cdc-tip {
   margin: 10px 0 0;
   line-height: 1.6;
-}
-
-.dot-danger {
-  background: var(--danger);
-}
-
-.dot-idle {
-  background: #cbd5e1;
 }
 
 .job-form {
