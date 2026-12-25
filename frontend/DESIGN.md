@@ -1,6 +1,6 @@
 # Cenkor DataHub 前端设计规范（DESIGN.md）
 
-> 版本：v1.1（2026-12-25）· 适用：`frontend/src` 宿主页面与 `components/ui` 原语库
+> 版本：v1.2（2026-12-25）· 适用：`frontend/src` 宿主页面与 `components/ui` 原语库
 > 风格代号：**Calm Precision · 精密控制台**（冷静、精确、可追溯的工业数据控制台）
 > 唯一实现来源：`frontend/src/styles/tokens.css`；本文件是设计约束与 Agent 复用说明，不替代令牌文件。
 
@@ -8,10 +8,10 @@
 
 ## 1. Theme（主题与气质）
 
-- **定位**：面向制造业私有化部署的「精密控制台」。高信息密度但层级清晰，用克制的深墨侧栏 + 浅灰画布 + 钴蓝品牌色建立工程可信感。
+- **定位**：面向制造业私有化部署的「精密控制台」。高信息密度但层级清晰，用克制的深墨侧栏 + 浅灰画布 + 青玉品牌色建立工程可信感，与 Cenkor Admin 的青绿视觉对齐。
 - **五个标志元素**
   1. **深墨侧栏（Ink）**：`#0e1626` 底、`rgba(255,255,255,.08)` 分隔线、激活项左侧 3px 高亮描边。
-  2. **钴蓝品牌（Cenkor Cobalt）**：主按钮/链接/焦点使用 `#2457D6`（hover `#1e48b4`），不做大面积铺色。
+  2. **青玉品牌（Cenkor Jade）**：对齐 `cenkor-admin` 的 `oklch(0.62 0.165 165)` 色系，按钮/链接/焦点使用 `#007f69`（hover `#006755`），浅底 `#ebfbf7`，大色块点缀 `#00a186`；成功色下移至草绿 `#226529` 以与品牌区分。
   3. **等宽标识**：Key、版本、cron、trace、checkpoint 等技术文本用自托管 JetBrains Mono（latin 子集）。
   4. **克制的状态色**：绿/琥珀/红仅用于状态点、徽标、告警条；文字角色对白底 ≥4.5:1。
   5. **干净的表格语法**：表头浅灰底 + overline 小字、行 hover 冷灰、数字列 `tabular-nums` 右对齐。
@@ -25,32 +25,32 @@
 
 所有颜色只允许通过 `--dh-*` 引用；`#hex`、`rgba()` 仅可出现在 `tokens.css`。
 
-### 2.1 品牌与中性阶（浅色）
+### 2.1 品牌与中性阶（浅色，Cenkor Jade）
 
 | 角色 | Token | 值 |
 |---|---|---|
-| 品牌主色 | `--dh-color-brand` | `#2457d6` |
-| 品牌 hover / active | `--dh-color-brand-hover` / `-active` | `#1e48b4` / `#1c3c91` |
-| 品牌浅底 | `--dh-color-brand-soft` | `#eef3ff` |
-| 画布 | `--dh-color-canvas` | `#f4f6fa` |
+| 品牌主色 | `--dh-color-brand` | `#007f69` |
+| 品牌 hover / active | `--dh-color-brand-hover` / `-active` | `#006755` / `#004a3d` |
+| 品牌浅底 | `--dh-color-brand-soft` | `#ebfbf7` |
+| 画布 | `--dh-color-canvas` | `#f6f7f9` |
 | 卡片表面 | `--dh-color-surface` | `#ffffff` |
-| 弱表面 / hover | `--dh-color-surface-subtle` / `-hover` | `#fafbfd` / `#f6f9fe` |
-| 边框 / 强边框 | `--dh-color-border` / `-strong` | `#e2e8f0` / `#cbd5e1` |
+| 弱表面 / hover | `--dh-color-surface-subtle` / `-hover` | `#fbfcfd` / `#f1faf7` |
+| 边框 / 强边框 | `--dh-color-border` / `-strong` | `#e3e6eb` / `#cbd1da` |
 | 控件边框 | `--dh-color-border-control` | `#7c8ba1`（≥3:1） |
-| 正文 / 次要 / 辅助 | `--dh-color-text` / `-secondary` / `-muted` | `#0f172a` / `#475569` / `#5b6b80` |
-| 占位 / 禁用文字 | `--dh-color-text-placeholder` / `-disabled` | `#94a3b8` / `#94a3b8` |
-| 侧栏底 / 高亮 | `--dh-ink-900` / `--dh-ink-accent` | `#0e1626` / `#6b93ff` |
+| 正文 / 次要 / 辅助 | `--dh-color-text` / `-secondary` / `-muted` | `#141c26` / `#475466` / `#626e80` |
+| 占位 / 禁用文字 | `--dh-color-text-placeholder` / `-disabled` | `#98a2b0` / `#98a2b0` |
+| 侧栏底 / 高亮 | `--dh-ink-900` / `--dh-ink-accent` | `#0e1626` / `#34b59e` |
 | 侧栏文字 / 弱化 | `--dh-ink-text` / `--dh-ink-muted` | `#a8b3c4` / `#7c8aa0` |
 
 ### 2.2 语义色（默认文字角色 / `-solid` 图形 / `-bg` 浅底）
 
 | 语义 | 文字 | solid | bg | border |
 |---|---|---|---|---|
-| 成功 success | `#0b7a4b` | `#0f9d6b` | `#e7f6ee` | `#b7e4cf` |
+| 成功 success | `#226529` | `#2e8b3c` | `#e9f7ea` | `#b8e2bc` |
 | 警告 warning | `#9a5b06` | `#d97706` | `#fdf3e1` | `#f5d9a8` |
 | 危险 danger | `#b42318` | `#e5484d` | `#fdecec` | `#f8c9c9` |
-| 信息 info | `#1e48b4` | `#2f62e8` | `#eef3ff` | `#baceff` |
-| 中性 neutral | `#475569` | `#94a3b8` | `#f1f5f9` | `#cbd5e1` |
+| 信息 info | `#1c5c8c` | `#3186e9` | `#eaf4fd` | `#bedcf8` |
+| 中性 neutral | `#475466` | `#98a2b0` | `#eef0f3` | `#cbd1da` |
 | 危险按钮 | `#b42318`（hover `#97190f`） | — | — | — |
 
 强调色 Signal Amber `#d97706` 仅用于数据高亮（如趋势/实时指示），不做大面积背景。
@@ -59,19 +59,19 @@
 
 | 角色 | 暗色值 |
 |---|---|
-| 画布 / 卡片 / 弱表面 | `#0b1220` / `#111b2e` / `#0e1728` |
-| 边框 / 控件边框 | `#223049` / `#5d7290` |
+| 画布 / 卡片 / 弱表面 | `#0b1315` / `#111d20` / `#0e1719` |
+| 边框 / 控件边框 | `#22363a` / `#5d7290` |
 | 正文 / 次要 / 辅助 | `#e6ecf5` / `#b4c0d3` / `#8e9db5` |
-| 品牌 / hover | `#2f62e8` / `#3869ee` |
-| 链接 / 焦点 | `#8fadff` / `#8fadff` |
-| 成功 / 警告 / 危险 / 信息（文字） | `#3ecf8e` / `#f0b15a` / `#f79b94` / `#9db8ff` |
+| 品牌 / hover | `#007f69` / `#008771` |
+| 链接 / 焦点 | `#72d6c1` / `#72d6c1` |
+| 成功 / 警告 / 危险 / 信息（文字） | `#6dd47e` / `#f0b15a` / `#f79b94` / `#8dc3f8` |
 | 危险按钮 / hover | `#c53030` / `#d64545` |
-| 表格表头 / hover / 选中 | `#0e1728` / `#17233a` / `#172a52` |
+| 表格表头 / hover / 选中 | `#0e1719` / `#17262a` / `#0e342d` |
 | 遮罩 / 顶栏底 | `rgba(2,6,15,.66)` / `rgba(11,18,32,.82)` |
 
 ### 2.4 数据可视化色序（8 色）
 
-`#2f62e8 · #0ea5a4 · #d97706 · #7c5ce6 · #e0567a · #0f9d6b · #5b7c99 · #b8893b`
+`#00a186 · #3186e9 · #d97706 · #855bdc · #d24c49 · #308a39 · #008199 · #bc61a0`
 （`--dh-viz-1 … --dh-viz-8`；不引入图表库，微趋势用内联 SVG `DhSparkline`。）
 
 ### 2.5 兼容别名（不可删除）

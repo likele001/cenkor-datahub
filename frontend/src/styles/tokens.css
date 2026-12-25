@@ -16,37 +16,37 @@
   color-scheme: light;
 
   /* ---------- 品牌 Cenkor Cobalt ---------- */
-  --dh-cobalt-50: #eef3ff;
-  --dh-cobalt-100: #dce6ff;
-  --dh-cobalt-200: #baceff;
-  --dh-cobalt-300: #8fadff;
-  --dh-cobalt-400: #5e86fa;
-  --dh-cobalt-500: #2f62e8;
-  --dh-cobalt-600: #2457d6;
-  --dh-cobalt-700: #1e48b4;
-  --dh-cobalt-800: #1c3c91;
-  --dh-cobalt-900: #1b3676;
+  --dh-cobalt-50: #ebfbf7;
+  --dh-cobalt-100: #d2f6ed;
+  --dh-cobalt-200: #acecdc;
+  --dh-cobalt-300: #72d6c1;
+  --dh-cobalt-400: #20baa1;
+  --dh-cobalt-500: #00a186;
+  --dh-cobalt-600: #007f69;
+  --dh-cobalt-700: #006755;
+  --dh-cobalt-800: #004a3d;
+  --dh-cobalt-900: #002f26;
 
   /* ---------- 中性阶 Slate ---------- */
   --dh-white: #ffffff;
-  --dh-slate-25: #fafbfd;
-  --dh-slate-50: #f4f6fa;
-  --dh-slate-100: #edf1f6;
-  --dh-slate-200: #e2e8f0;
-  --dh-slate-300: #cbd5e1;
-  --dh-slate-400: #94a3b8;
-  --dh-slate-500: #5b6b80;
-  --dh-slate-600: #475569;
-  --dh-slate-700: #334155;
-  --dh-slate-900: #0f172a;
+  --dh-slate-25: #fbfcfd;
+  --dh-slate-50: #f6f7f9;
+  --dh-slate-100: #eef0f3;
+  --dh-slate-200: #e3e6eb;
+  --dh-slate-300: #cbd1da;
+  --dh-slate-400: #98a2b0;
+  --dh-slate-500: #626e80;
+  --dh-slate-600: #475466;
+  --dh-slate-700: #303c4d;
+  --dh-slate-900: #141c26;
 
   /* ---------- 语义色 ----------
    * 默认值（无后缀）取「文字角色」，对白底 ≥4.5:1；
    * -solid 用于状态点/图形/进度，-bg/-border 用于浅底徽标与告警条。 */
-  --dh-color-success: #0b7a4b;
-  --dh-color-success-solid: #0f9d6b;
-  --dh-color-success-bg: #e7f6ee;
-  --dh-color-success-border: #b7e4cf;
+  --dh-color-success: #226529;
+  --dh-color-success-solid: #2e8b3c;
+  --dh-color-success-bg: #e9f7ea;
+  --dh-color-success-border: #b8e2bc;
 
   --dh-color-warning: #9a5b06;
   --dh-color-warning-solid: #d97706;
@@ -60,10 +60,10 @@
   --dh-color-danger-button: #b42318;
   --dh-color-danger-button-hover: #97190f;
 
-  --dh-color-info: #1e48b4;
-  --dh-color-info-solid: #2f62e8;
-  --dh-color-info-bg: #eef3ff;
-  --dh-color-info-border: #baceff;
+  --dh-color-info: #1c5c8c;
+  --dh-color-info-solid: #3186e9;
+  --dh-color-info-bg: #eaf4fd;
+  --dh-color-info-border: #bedcf8;
 
   --dh-color-neutral: #475569;
   --dh-color-neutral-solid: #94a3b8;
@@ -81,12 +81,12 @@
   --dh-ink-700: #1b2a45;
   --dh-ink-text: #a8b3c4;
   --dh-ink-muted: #7c8aa0;
-  --dh-ink-accent: #6b93ff;
+  --dh-ink-accent: #34b59e;
   --dh-ink-border: rgba(255, 255, 255, 0.08);
   --dh-ink-hover: rgba(255, 255, 255, 0.06);
   --dh-ink-on-brand-line: rgba(255, 255, 255, 0.55);
   --dh-ink-grid: rgba(255, 255, 255, 0.06);
-  --dh-ink-glow: rgba(36, 87, 214, 0.35);
+  --dh-ink-glow: rgba(0, 161, 134, 0.35);
 
   /* ---------- 语义别名 ---------- */
   --dh-color-brand: var(--dh-cobalt-600);
@@ -104,7 +104,7 @@
   --dh-color-canvas: var(--dh-slate-50);
   --dh-color-surface: var(--dh-white);
   --dh-color-surface-subtle: var(--dh-slate-25);
-  --dh-color-surface-hover: #f6f9fe;
+  --dh-color-surface-hover: #f1faf7;
   --dh-color-surface-disabled: var(--dh-slate-100);
 
   --dh-color-border: var(--dh-slate-200);
@@ -124,24 +124,24 @@
 
   /* ---------- 表格状态色 ---------- */
   --dh-table-header-bg: var(--dh-slate-25);
-  --dh-table-row-hover: #f6f9fe;
-  --dh-table-row-selected: #eef3ff;
+  --dh-table-row-hover: #f1faf7;
+  --dh-table-row-selected: #ebfbf7;
 
   /* ---------- 数据可视化色序（8 色） ---------- */
-  --dh-viz-1: #2f62e8;
-  --dh-viz-2: #0ea5a4;
+  --dh-viz-1: #00a186;
+  --dh-viz-2: #3186e9;
   --dh-viz-3: #d97706;
-  --dh-viz-4: #7c5ce6;
-  --dh-viz-5: #e0567a;
-  --dh-viz-6: #0f9d6b;
-  --dh-viz-7: #5b7c99;
-  --dh-viz-8: #b8893b;
+  --dh-viz-4: #855bdc;
+  --dh-viz-5: #d24c49;
+  --dh-viz-6: #308a39;
+  --dh-viz-7: #008199;
+  --dh-viz-8: #bc61a0;
 
   /* ---------- 登录/遮罩/焦点 ---------- */
-  --dh-login-glow: #1e3a8a;
+  --dh-login-glow: #005f4d;
   --dh-topbar-bg: rgba(255, 255, 255, 0.86);
   --dh-overlay: rgba(15, 23, 42, 0.48);
-  --dh-focus-ring-color: rgba(36, 87, 214, 0.3);
+  --dh-focus-ring-color: rgba(0, 127, 105, 0.28);
   --dh-focus-ring: 0 0 0 3px var(--dh-focus-ring-color);
 
   /* ---------- 阴影（4 级） ---------- */
@@ -268,18 +268,18 @@ html[data-theme='dark'] {
   color-scheme: dark;
 
   /* 表面 */
-  --dh-color-canvas: #0b1220;
-  --dh-color-surface: #111b2e;
-  --dh-color-surface-subtle: #0e1728;
-  --dh-color-surface-hover: #17233a;
-  --dh-color-surface-disabled: #172033;
+  --dh-color-canvas: #0b1315;
+  --dh-color-surface: #111d20;
+  --dh-color-surface-subtle: #0e1719;
+  --dh-color-surface-hover: #17262a;
+  --dh-color-surface-disabled: #172326;
 
   /* 边框 */
-  --dh-color-border: #223049;
-  --dh-color-border-strong: #2c3d5c;
+  --dh-color-border: #22363a;
+  --dh-color-border-strong: #2c454a;
   --dh-color-border-control: #5d7290;
   --dh-color-border-hover: #7c8ba1;
-  --dh-color-divider: #1b2942;
+  --dh-color-divider: #1b2c30;
 
   /* 文字 */
   --dh-color-text: #e6ecf5;
@@ -290,21 +290,21 @@ html[data-theme='dark'] {
   --dh-color-text-inverse: #ffffff;
 
   /* 品牌 */
-  --dh-color-brand: #2f62e8;
-  --dh-color-brand-hover: #3869ee;
-  --dh-color-brand-active: #2457d6;
-  --dh-color-brand-soft: #16264a;
-  --dh-color-brand-soft-hover: #1c3160;
-  --dh-color-brand-border: #2a4380;
-  --dh-color-link: #8fadff;
-  --dh-color-link-hover: #baceff;
-  --dh-color-focus: #8fadff;
+  --dh-color-brand: #007f69;
+  --dh-color-brand-hover: #008771;
+  --dh-color-brand-active: #006755;
+  --dh-color-brand-soft: #0c2e28;
+  --dh-color-brand-soft-hover: #123c34;
+  --dh-color-brand-border: #1b5b4d;
+  --dh-color-link: #72d6c1;
+  --dh-color-link-hover: #acecdc;
+  --dh-color-focus: #72d6c1;
 
   /* 语义色（文字角色在暗底 ≥4.5:1；-bg/-border 为暗色浅底） */
-  --dh-color-success: #3ecf8e;
-  --dh-color-success-solid: #34c98a;
-  --dh-color-success-bg: #10281f;
-  --dh-color-success-border: #1f5c43;
+  --dh-color-success: #6dd47e;
+  --dh-color-success-solid: #38b85a;
+  --dh-color-success-bg: #122b1a;
+  --dh-color-success-border: #255737;
 
   --dh-color-warning: #f0b15a;
   --dh-color-warning-solid: #f59e0b;
@@ -318,10 +318,10 @@ html[data-theme='dark'] {
   --dh-color-danger-button: #c53030;
   --dh-color-danger-button-hover: #d64545;
 
-  --dh-color-info: #9db8ff;
-  --dh-color-info-solid: #5e86fa;
-  --dh-color-info-bg: #17264a;
-  --dh-color-info-border: #344f92;
+  --dh-color-info: #8dc3f8;
+  --dh-color-info-solid: #3186e9;
+  --dh-color-info-bg: #152739;
+  --dh-color-info-border: #2e4d70;
 
   --dh-color-neutral: #b4c0d3;
   --dh-color-neutral-solid: #7c8ba1;
@@ -333,14 +333,14 @@ html[data-theme='dark'] {
   --dh-color-accent-text: #f0b15a;
 
   /* 表格 */
-  --dh-table-header-bg: #0e1728;
-  --dh-table-row-hover: #17233a;
-  --dh-table-row-selected: #172a52;
+  --dh-table-header-bg: #0e1719;
+  --dh-table-row-hover: #17262a;
+  --dh-table-row-selected: #0e342d;
 
   /* 遮罩 / 顶栏 / 焦点环 */
-  --dh-topbar-bg: rgba(11, 18, 32, 0.82);
+  --dh-topbar-bg: rgba(11, 19, 21, 0.82);
   --dh-overlay: rgba(2, 6, 15, 0.66);
-  --dh-focus-ring-color: rgba(107, 147, 255, 0.45);
+  --dh-focus-ring-color: rgba(114, 214, 193, 0.42);
 
   /* 阴影 */
   --dh-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -350,5 +350,5 @@ html[data-theme='dark'] {
 
   /* 旧变量别名同步（别名在 :root 已解析为 var()，此处随语义变量自动更新，
      仅需覆盖直接写死的 --ok/--warn/--danger 之外的项） */
-  --sidebar-bg: #0b1220;
+  --sidebar-bg: #0b1315;
 }
