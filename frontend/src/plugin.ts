@@ -50,12 +50,19 @@ export function createPluginContext(
     registerRoute(route) {
       if (routeNames.has(route.name)) return
       routeNames.add(route.name)
-      router.addRoute({
+      const record = {
         path: route.path,
         name: route.name,
         component: route.component,
         meta: { title: route.meta.title, permission: route.meta.permission, extKey: key }
-      })
+      }
+      // 除大屏（/screen/...）外，所有扩展页面都挂在主布局（侧边栏/顶栏/通知）内；
+      // 大屏保持顶层全屏，不套布局。
+      if (route.path === '/screen' || route.path.startsWith('/screen/')) {
+        router.addRoute(record)
+      } else {
+        router.addRoute('layout', record)
+      }
     },
     registerMenu(menu) {
       if (pluginMenus.some((item) => item.path === menu.path)) return

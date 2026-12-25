@@ -13,6 +13,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/',
+    name: 'layout',
     component: MainLayout,
     children: [
       {
