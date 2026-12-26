@@ -24,6 +24,7 @@ const loading = ref(true)
 const metric = ref<MetricQueryResult | null>(null)
 const metricLoading = ref(true)
 const metricError = ref('')
+const metricFallback = ref(false)
 const sources = ref<SourceItem[]>([])
 const sourceTotal = ref(0)
 
@@ -44,6 +45,11 @@ const metricRows = computed(() => {
 const outputValues = computed(() => metricRows.value.map((row) => Number(row.output_qty ?? 0)))
 const totalOutput = computed(() => outputValues.value.reduce((sum, value) => sum + value, 0))
 const outputDates = computed(() => metricRows.value.map((row) => String(row.date ?? '')))
+const metricPeriod = computed(() => {
+  const dates = outputDates.value
+  if (!dates.length) return ''
+  return dates[0] === dates[dates.length - 1] ? dates[0] : `${dates[0]} ~ ${dates[dates.length - 1]}`
+})
 const outputTrend = computed(() => {
   const values = outputValues.value
   if (values.length < 2) return undefined
@@ -75,8 +81,23 @@ async function loadDeep(): Promise<void> {
 async function loadMetric(): Promise<void> {
   metricLoading.value = true
   metricError.value = ''
+  metricFallback.value = false
   try {
-    metric.value = await queryMetric('output_qty', { dimensions: ['date'], limit: 7 })
+    let result = await queryMetric('output_qty', { dimensions: ['date'], limit: 7 })
+    if (!result.rows?.length) {
+      const today = new Date().toISOString().slice(0, 10)
+      const fallback = await queryMetric('output_qty', {
+        dimensions: ['date'],
+        time_range: { start: '2020-01-01', end: today },
+        order_by: [{ field: 'date', desc: true }],
+        limit: 7
+      })
+      if (fallback.rows?.length) {
+        result = fallback
+        metricFallback.value = true
+      }
+    }
+    metric.value = result
   } catch (error) {
     metricError.value = error instanceof ApiFailure ? error.message : '指标查询失败'
   } finally {
@@ -121,10 +142,10 @@ onMounted(async () => {
       </DhKpiCard>
       <DhKpiCard label="API 版本" :value="deep?.version ?? '—'" foot="VERSION 文件为唯一来源" />
       <DhKpiCard
-        label="近 7 日产量"
+        :label="metricFallback ? '最近有数据产量' : '近 7 日产量'"
         :value="metricError ? '—' : totalOutput.toLocaleString()"
         :trend="outputTrend"
-        :foot="metricError || `行数 ${metric?.row_count ?? 0}`"
+        :foot="metricError || (metricFallback ? `${metricPeriod} · 行数 ${metric?.row_count ?? 0}` : `行数 ${metric?.row_count ?? 0}`)"
       />
       <DhKpiCard label="数据源" :value="sourceTotal" foot="已登记（未删除）" />
     </div>
@@ -166,7 +187,7 @@ onMounted(async () => {
 
     <div class="card">
       <div class="card-head">
-        <h2>产量趋势（output_qty · 近 7 日）</h2>
+        <h2>产量趋势（output_qty · {{ metricFallback ? '最近有数据 ' + metricRows.length + ' 天' : '近 7 日' }}）</h2>
         <div v-if="metricRows.length" class="card-actions">
           <span class="muted small">{{ metricRows.length }} 天 · 合计 {{ totalOutput.toLocaleString() }}</span>
         </div>
@@ -189,13 +210,19 @@ onMounted(async () => {
       />
 
       <template v-else>
+        <div v-if="metricFallback" class="dh-banner dh-trend-note" role="status">
+          <DhIcon name="alert" :size="16" />
+          <div class="dh-banner__body">
+            近 7 日暂无新报工，以下展示最近有数据的 {{ metricRows.length }} 天（{{ metricPeriod }}）。
+          </div>
+        </div>
         <div class="dh-trend-chart">
           <DhSparkline
             :values="outputValues"
             :labels="outputDates"
             type="line"
             :height="120"
-            :aria-label="`近 ${metricRows.length} 日产量趋势：${outputDates[0]} 至 ${outputDates[metricRows.length - 1]}`"
+            :aria-label="`${metricFallback ? '最近有数据' : '近'} ${metricRows.length} 日产量趋势：${outputDates[0]} 至 ${outputDates[metricRows.length - 1]}`"
           />
         </div>
         <DhTable label="产量趋势明细">
@@ -222,6 +249,10 @@ onMounted(async () => {
 <style scoped>
 .dh-empty-wrap {
   padding: var(--dh-space-4) 0;
+}
+
+.dh-trend-note {
+  margin-bottom: var(--dh-space-3);
 }
 
 .dh-check-key {
