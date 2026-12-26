@@ -65,6 +65,21 @@ models:
       - name: machine_id
         tests: [not_null]
 
+  - name: dws_production_output_by_product_daily
+    description: 按日×产品×车间产量汇总（MES 真实工单，与生产总览总产量同口径）
+    columns:
+      - name: stat_date
+        tests: [not_null]
+      - name: product_id
+        tests: [not_null]
+  - name: dws_process_output_daily
+    description: 按日×工序×车间报工产量汇总（MES 真实报工，仅质检通过）
+    columns:
+      - name: stat_date
+        tests: [not_null]
+      - name: process_id
+        tests: [not_null]
+
   - name: ads_production_overview
     description: 生产总览宽表（车间×月）
     columns:
