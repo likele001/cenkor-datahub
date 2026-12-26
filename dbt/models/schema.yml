@@ -80,6 +80,13 @@ models:
       - name: process_id
         tests: [not_null]
 
+  - name: dws_production_output_by_sku_daily
+    description: 按日×型号(SKU)×车间产量汇总（MES 真实工单，与生产总览总产量同口径）
+    columns:
+      - name: stat_date
+        tests: [not_null]
+      - name: sku_id
+        tests: [not_null]
   - name: ads_production_overview
     description: 生产总览宽表（车间×月）
     columns:

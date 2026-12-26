@@ -109,3 +109,5 @@ sources:
         description: 采购明细（源表 purchase_order_items）
       - name: ods_cenkor_mes_product
         description: 产品主数据（源表 products）
+      - name: ods_cenkor_mes_skus
+        description: 型号主数据（源表 skus）
