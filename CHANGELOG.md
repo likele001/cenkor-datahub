@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.4.0] - 2026-12-27
+
+### Added
+- 扩展授权闸门（license）：把 manifest.license_required 从标记变为运行时校验，加载/启用双环节判定 app_setting(license.ext.<key>)；无记录的商业扩展置 failed 并返回 402 LICENSE_REQUIRED；存量 enabled 扩展写 grandfathered 宽限不打断业务；内置每日到期巡检 watchdog（30 天内到期告警）。
+- market.py 新增授权激活/查询端点：/market/licenses、/store/licenses/{key}/activate、/market/licenses/activate。
+- 新增主数据只读接口 backend/app/api/v1/master_data.py 并注册路由。
+- config.py 新增 FRONTEND_ASSETS_DIR 与 frontend_assets_path（扩展前端产物发布目录）。
+- 前端首页概览大改版：近 7 日无产量时回退展示最近有数据日期并标注实际范围；新增 HomeTrendChart 趋势图组件与 api/home.ts。
+- 扩展页展示扩展授权状态（license_required / grant），extensions.ts 新增授权接口封装。
+- 新增 docs/DataHub系统功能说明书.md（41 个菜单页逐页说明 + 44 张截图）。
+- 新增 scripts/sync_plugin_assets.sh 插件产物同步脚本。
+
+### Changed
+- README 补充扩展授权（license）章节，商业扩展清单新增 data-standard/data-modeling/data-dev/orchestration。
+
+### Fixed
+- .gitignore 排除本地备份目录（backups/、dist.bak-*、*.bak-*）与 docs/screenshots，避免 154MB 构建备份误入交付包。
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
