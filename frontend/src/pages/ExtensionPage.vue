@@ -6,8 +6,10 @@ import {
   enableExtension,
   installExtension,
   listExtensions,
+  listLicenses,
   uninstallExtension,
-  type ExtensionItem
+  type ExtensionItem,
+  type LicenseRow
 } from '@/api/extensions'
 import { ApiFailure } from '@/api/http'
 import DhButton from '@/components/ui/DhButton.vue'
@@ -24,6 +26,8 @@ const user = useUserStore()
 const canAdmin = computed(() => user.has('datahub:extension:admin'))
 
 const items = ref<ExtensionItem[]>([])
+const licenses = ref<Record<string, LicenseRow>>({})
+const expiringLicenses = ref<LicenseRow[]>([])
 const loading = ref(false)
 const loaded = ref(false)
 const busyKey = ref('')
@@ -38,13 +42,49 @@ async function load(): Promise<void> {
   loading.value = true
   errorMessage.value = ''
   try {
-    items.value = (await listExtensions()).items
+    const [list, lic] = await Promise.all([
+      listExtensions(),
+      canAdmin.value ? listLicenses().catch(() => null) : Promise.resolve(null)
+    ])
+    items.value = list.items
+    if (lic) {
+      licenses.value = Object.fromEntries(lic.items.map((row) => [row.app_key, row]))
+      expiringLicenses.value = lic.expiring
+    }
   } catch (error) {
     errorMessage.value = error instanceof ApiFailure ? error.message : '加载扩展失败'
   } finally {
     loading.value = false
     loaded.value = true
   }
+}
+
+function licOf(key: string): LicenseRow | undefined {
+  return licenses.value[key]
+}
+
+/** 授权列文案：开源 / 已授权（剩 N 天）/ 需授权 */
+function licLabel(item: ExtensionItem): string {
+  if (!item.license_required) return '开源'
+  const row = licOf(item.key)
+  if (!row) return '未知'
+  if (!row.granted) return row.status === 'revoked' ? '已撤回' : '需授权'
+  if (row.days_left === null || row.days_left === undefined) return '已授权'
+  return row.days_left < 0 ? '已过期' : `剩 ${row.days_left} 天`
+}
+
+function licTone(item: ExtensionItem): 'ok' | 'warn' | 'danger' | 'neutral' {
+  if (!item.license_required) return 'neutral'
+  const row = licOf(item.key)
+  if (!row) return 'neutral'
+  if (!row.granted) return 'danger'
+  return row.expiring ? 'warn' : 'ok'
+}
+
+/** 到期横幅里的天数描述 */
+function expiringText(row: LicenseRow): string {
+  const left = row.days_left ?? 0
+  return left < 0 ? '（已过期）' : `（剩 ${left} 天）`
 }
 
 async function runAction(
@@ -150,6 +190,17 @@ onMounted(load)
           </div>
         </div>
 
+        <div v-if="expiringLicenses.length" class="dh-banner dh-banner--danger dh-mb-4" role="alert">
+          <div class="dh-banner__body">
+            有 {{ expiringLicenses.length }} 个商业扩展授权临近到期：
+            <template v-for="(row, idx) in expiringLicenses" :key="row.app_key">
+              <template v-if="idx">、</template>
+              {{ row.name || row.app_key }}{{ expiringText(row) }}
+            </template>
+            。过期后启用会被拒绝，请到应用市场续期。
+          </div>
+        </div>
+
         <DhTable v-if="items.length" label="已安装扩展列表">
           <table class="table dh-table-wide">
             <thead>
@@ -158,6 +209,7 @@ onMounted(load)
                 <th scope="col">名称</th>
                 <th scope="col">版本</th>
                 <th scope="col">状态</th>
+                <th scope="col">授权</th>
                 <th scope="col">已加载</th>
                 <th scope="col">权限点</th>
                 <th scope="col">失败原因</th>
@@ -172,6 +224,11 @@ onMounted(load)
                 <td>
                   <DhStatusBadge :tone="item.status === 'enabled' ? 'ok' : 'neutral'" dot>
                     {{ item.status }}
+                  </DhStatusBadge>
+                </td>
+                <td>
+                  <DhStatusBadge :tone="licTone(item)" :dot="item.license_required">
+                    {{ licLabel(item) }}
                   </DhStatusBadge>
                 </td>
                 <td>
