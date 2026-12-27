@@ -29,6 +29,9 @@ __pycache__/
 # 本地备份 / 缓存 / 文档同步副本
 *.bak
 *.bak.*
+*.bak-*
+backups/
+frontend/dist.bak-*/
 .pytest_cache/
 docs/sync_*
 
@@ -38,3 +41,4 @@ deploy/docker/.env.docker
 deploy/shared/*.env
 !deploy/shared/*.example.env
 .tmp/
+docs/screenshots

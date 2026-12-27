@@ -22,6 +22,7 @@ MinIO + Dagster + dbt），核心平台可独立部署、不依赖任何商业�
 📖 **部署手册**：[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)（三形态速查） · [`docs/DEPLOY-GUIDE.md`](docs/DEPLOY-GUIDE.md)（逐步教程）
 🧭 **升级与回滚**：[`docs/UPGRADE-ROLLBACK.md`](docs/UPGRADE-ROLLBACK.md)
 ❓ **常见问题**：[`docs/FAQ.md`](docs/FAQ.md)
+📘 **系统功能说明书**：[`docs/DataHub系统功能说明书.md`](docs/DataHub系统功能说明书.md)（41 个菜单页逐页说明 + 44 张截图）
 🧩 **扩展与双仓边界**：[`datahub-design/10-扩展宿主与双仓边界.md`](datahub-design/10-扩展宿主与双仓边界.md)
 📦 **版本与发布**：[`docs/RELEASE.md`](docs/RELEASE.md) · [`CHANGELOG.md`](CHANGELOG.md)
 
@@ -61,7 +62,8 @@ MinIO + Dagster + dbt），核心平台可独立部署、不依赖任何商业�
 - **scripts** — 发布、迁移图校验、双仓门禁、演示数据、冒烟与容量压测脚本
 - **datahub-design** — 详细设计文档集（13 份）
 - **商业扩展（不在本仓库）** — 通过 Hub 安装到 `backend/extensions/<key>/`，闭源目录被 `.gitignore` 排除：
-  `metric-engine`、`governance`、`manufacturing-metrics`、`dashboard-studio`、`ai-query`、`data-service`、`enterprise`
+  `metric-engine`、`governance`、`manufacturing-metrics`、`dashboard-studio`、`ai-query`、`data-service`、`enterprise`、
+  `data-standard`、`data-modeling`、`data-dev`、`orchestration`
 
 ## 快速启动（开发）
 
@@ -199,6 +201,27 @@ bash deploy/shared/post-deploy-check.sh --form baota --url http://<域名>
 
 商业扩展源码位于独立私有仓，**不在本仓库**；本仓库 `.gitignore` 已排除所有闭源扩展目录与安装产物。
 
+### 扩展授权（license）
+
+`manifest.json` 的 `license_required: true` 不是装饰字段：扩展宿主在**加载**与**启用**两个环节都会校验本机授权记录，
+没有记录的商业扩展被置为 `failed` 并拒绝启用，接口返回 `402 LICENSE_REQUIRED`。
+
+授权记录只有三个来源，统一落在 `app_setting`（键 `license.ext.<app_key>`）：
+
+| 来源 | 触发方式 | 记录状态 |
+| --- | --- | --- |
+| Hub 免费包安装 | 应用市场一键安装（无需授权码） | `free` |
+| Hub 付费包安装 | 应用市场安装 + 授权码，向 `/api/v1/store/licenses/{key}/activate` 换取签名凭证 | `active`（带 `expires_at`） |
+| 手工补授权 | `POST /api/v1/market/licenses/activate` | `active` |
+
+判定顺序：有效授权记录 → 放行；`license_required: false`（开源核心自带）→ 放行；其余一律拒绝。
+因此**手工把闭源扩展目录拷进 `backend/extensions/` 不会生效**，必须走应用市场安装——
+这正是挡「付费包转手」的那一刀。
+
+授权闸门上线前已经 `enabled` 的扩展写入 `status: grandfathered` 宽限记录，不打断在跑的业务；
+新装、重新启用一律要求正规来源。全部扩展的授权状态见 `GET /api/v1/market/licenses`。
+
+
 ## 数据库
 
 - **PostgreSQL 16**：元数据库与核心业务表（生产与 CI 均以此为准）
@@ -243,7 +266,8 @@ git tag v0.2.1 && git push --follow-tags              # 触发 CI + GitHub Relea
 
 以下模块**不在本仓库内，不适用本许可**，需单独授权：
 
-- 商业扩展：`metric-engine`、`governance`、`manufacturing-metrics`、`dashboard-studio`、`ai-query`、`data-service`、`enterprise`
+- 商业扩展：`metric-engine`、`governance`、`manufacturing-metrics`、`dashboard-studio`、`ai-query`、`data-service`、`enterprise`、
+  `data-standard`、`data-modeling`、`data-dev`、`orchestration`
 - 任何通过 Hub 安装到 `backend/extensions/` 的闭源扩展产物
 
 如果你拿到的是「开源核心 + 商业扩展」的混合部署，请不要把根目录的 `LICENSE`
