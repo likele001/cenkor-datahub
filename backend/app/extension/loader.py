@@ -328,6 +328,12 @@ class ExtensionManager:
         if rec is None or rec.manifest is None:
             return False
         manifest = rec.manifest
+        from app.extension import licensing
+
+        lic_ok, lic_reason = licensing.check(key, manifest.license_required)
+        if not lic_ok:
+            self._mark_failed(key, lic_reason)
+            return False
         backend_dir = rec.path / "backend"
         rec.hooks_done = []
         try:
@@ -541,7 +547,18 @@ class ExtensionManager:
                 f"扩展依赖未满足：{key} 需要 {', '.join(missing)}",
                 {"missing": missing},
             )
+        from app.extension import licensing
+
+        lic_ok, lic_reason = licensing.check(key, rec.manifest.license_required)
+        if not lic_ok:
+            raise ApiError(
+                402,
+                "LICENSE_REQUIRED",
+                lic_reason,
+                {"app_key": key, "license_required": True},
+            )
         if rec.status == "enabled" and rec.loaded:
+            self._publish_frontend(rec)
             return rec
         if not self.load_extension(key):
             raise ApiError(
@@ -551,6 +568,7 @@ class ExtensionManager:
                 {"error": "VALIDATION_FAILED", "ext_key": key, "reason": rec.fail_reason},
             )
         self.sync_permissions()
+        self._publish_frontend(rec)
         return rec
 
     def disable_extension(self, key: str) -> ExtensionRecord:
@@ -618,11 +636,47 @@ class ExtensionManager:
                 key=key, path=target, manifest=manifest, status="installed"
             )
             self._update_registry(key, manifest=manifest, checksum=checksum, status="installed", fail_reason="")
+            self._publish_frontend(self.records[key])
             logger.info("[extension] 已安装 %s@%s", key, manifest.version)
             return manifest
         finally:
             if tmp.exists():
                 shutil.rmtree(tmp, ignore_errors=True)
+
+    # ---------- 前端产物发布 ----------
+    def _publish_frontend(self, rec: ExtensionRecord) -> None:
+        """把扩展的 frontend/plugin.js 发布到 SPA 静态目录。
+
+        前端用 import('/.app-assets/<key>/plugin.js') 加载插件，这个目录是构建产物。
+        安装/启用扩展时若不同步，浏览器就 404，前端会提示「插件 xxx 加载失败，相关菜单已隐藏」。
+        """
+        src = rec.path / "frontend" / "plugin.js"
+        if not src.is_file():
+            return
+        try:
+            root = settings.frontend_assets_path
+            dst_dir = root / rec.key
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst_dir / "plugin.js")
+            assets_src = rec.path / "frontend" / "assets"
+            if assets_src.is_dir():
+                assets_dst = dst_dir / "assets"
+                assets_dst.mkdir(parents=True, exist_ok=True)
+                for f in assets_src.iterdir():
+                    if f.is_file():
+                        shutil.copy2(f, assets_dst / f.name)
+            logger.info("[extension] 已发布前端产物 %s -> %s", rec.key, dst_dir)
+        except Exception as exc:  # noqa: BLE001 - 发布失败不影响后端加载
+            logger.warning("[extension] 发布前端产物失败 %s: %s", rec.key, exc)
+
+    def _unpublish_frontend(self, key: str) -> None:
+        try:
+            dst = settings.frontend_assets_path / key
+            if dst.is_dir():
+                shutil.rmtree(dst, ignore_errors=True)
+                logger.info("[extension] 已移除前端产物 %s", key)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[extension] 移除前端产物失败 %s: %s", key, exc)
 
     def uninstall_extension(self, key: str, purge: bool = False) -> None:
         rec = self.records.get(key)
@@ -899,6 +953,11 @@ class ExtensionManager:
                         else raw.get("dependencies", []),
                         "hooks": manifest.hooks if manifest else raw.get("hooks", []),
                         "permissions": manifest.permissions if manifest else raw.get("permissions", []),
+                        "license_required": (
+                            bool(manifest.license_required)
+                            if manifest
+                            else bool(raw.get("license_required", False))
+                        ),
                         "menus": manifest.menus if manifest else raw.get("menus", []),
                         "installed_at": _local_iso(row.installed_at),
                         "enabled_at": _local_iso(row.enabled_at),

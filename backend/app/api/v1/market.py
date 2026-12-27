@@ -26,6 +26,7 @@ from app.core.audit import write_audit
 from app.core.deps import CurrentUser, get_db, require_permission
 from app.core.errors import ApiError
 from app.core.response import ok
+from app.extension import licensing
 from app.extension.loader import manager
 from app.extension.manifest import parse_semver
 from app.models.rbac import AppSetting
@@ -269,6 +270,33 @@ def _download(db: Session, app_key: str, license_key: str | None) -> tuple[bytes
     raise ApiError(502, "HUB_ERROR", "hub 重定向次数过多")
 
 
+class LicenseIn(BaseModel):
+    app_key: str = Field(min_length=1, max_length=64, pattern=APP_KEY_RE.pattern)
+    license_key: str = Field(min_length=4, max_length=128)
+
+
+def _activate_license(db: Session, app_key: str, license_key: str) -> dict:
+    """拿授权码到 hub 换签名凭证（绑定本实例指纹），返回 token 与到期时间。"""
+    url = _store_url(db, f"licenses/{license_key}/activate")
+    body = {"instance_fp": _instance_uid(db), "domain": "", "version": settings.version}
+    try:
+        with httpx.Client(timeout=20) as client:
+            resp = client.post(url, json=body)
+    except Exception as exc:  # noqa: BLE001
+        raise ApiError(502, "HUB_UNREACHABLE", f"连接授权中心失败：{exc}") from exc
+    if resp.status_code != 200:
+        try:
+            reason = (resp.json() or {}).get("detail") or resp.text[:200]
+        except Exception:  # noqa: BLE001
+            reason = resp.text[:200]
+        raise ApiError(400, "LICENSE_ACTIVATE_FAILED", f"授权激活失败：{reason}")
+    data = dict(resp.json() or {})
+    got = str(data.get("app_key") or "")
+    if got and got != app_key:
+        raise ApiError(400, "LICENSE_MISMATCH", f"授权码属于应用「{got}」，与当前「{app_key}」不符")
+    return data
+
+
 @router.post("/install")
 def market_install(
     payload: InstallIn,
@@ -290,6 +318,38 @@ def market_install(
 
     filename = f"{app_key}-{headers.get('x-app-version', 'latest')}.zip"
     manifest = manager.install_zip(filename, data)
+
+    # 授权落账：Hub 是唯一发放入口（免费包走 public/packages、付费包必须有效授权码），
+    # 能下到包就说明来源合规，把这份证据缓存在本地，加载/启用时据此放行。
+    lic_error = ""
+    if payload.license_key:
+        try:
+            info = _activate_license(db, manifest.key, payload.license_key)
+            licensing.put_grant(
+                db,
+                manifest.key,
+                status="active",
+                source="hub_license",
+                license_key=payload.license_key,
+                token=info.get("token") or "",
+                expires_at=info.get("expires_at") or None,
+                instance_uid=_instance_uid(db),
+                version=manifest.version,
+                package_sha256=actual_sha,
+            )
+        except ApiError as exc:
+            lic_error = exc.message
+    else:
+        licensing.put_grant(
+            db,
+            manifest.key,
+            status="free",
+            source="hub_free",
+            instance_uid=_instance_uid(db),
+            version=manifest.version,
+            package_sha256=actual_sha,
+        )
+
     enabled = False
     enable_message = ""
     if payload.enable:
@@ -324,11 +384,83 @@ def market_install(
             "installed": True,
             "enabled": enabled,
             "enable_message": enable_message,
+            "license_error": lic_error,
         }
     )
 
 
 # ── 设备码绑定 ───────────────────────────────────────────────────────────────
+
+@router.get("/licenses")
+def market_licenses(db: Session = Depends(get_db), _: CurrentUser = Depends(_ADMIN)) -> dict:
+    """各已装扩展的授权状态（含判定结果），管理端据此提示「需授权」。"""
+    items = []
+    for rec in manager.list_extensions():
+        key = rec["key"]
+        required = bool(rec.get("license_required"))
+        grant = licensing.get_grant(db, key)
+        allowed, reason = licensing.evaluate(key, required, grant)
+        row = licensing.status_of(db, key)
+        left = licensing.days_left(grant)
+        row.update(
+            {
+                "license_required": required,
+                "granted": allowed,
+                "days_left": left,
+                "expiring": left is not None and left <= licensing.EXPIRING_DAYS,
+                "reason": reason,
+                "name": rec.get("name") or key,
+                "installed_version": rec.get("version") or "",
+                "installed_status": rec.get("status") or "",
+                "loaded": bool(rec.get("loaded")),
+            }
+        )
+        items.append(row)
+    expiring = [i for i in items if i["expiring"]]
+    return ok({"items": items, "total": len(items), "expiring": expiring})
+
+
+@router.post("/licenses/activate")
+def market_activate_license(
+    payload: LicenseIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: CurrentUser = Depends(_ADMIN),
+) -> dict:
+    """手工激活：已装扩展补授权码，激活成功后可直接启用。"""
+    info = _activate_license(db, payload.app_key, payload.license_key)
+    licensing.put_grant(
+        db,
+        payload.app_key,
+        status="active",
+        source="hub_license",
+        license_key=payload.license_key,
+        token=info.get("token") or "",
+        expires_at=info.get("expires_at") or None,
+        instance_uid=_instance_uid(db),
+    )
+    db.commit()
+    write_audit(
+        db,
+        "ext.license_activate",
+        request=request,
+        actor_id=admin.id,
+        actor_name=admin.username,
+        target_type="extension",
+        target_key=payload.app_key,
+        detail={"app_key": payload.app_key, "expires_at": info.get("expires_at") or ""},
+    )
+    db.commit()
+    return ok(
+        {
+            "app_key": payload.app_key,
+            "status": "active",
+            "expires_at": info.get("expires_at") or "",
+            "seats": info.get("seats"),
+            "model": info.get("model"),
+        }
+    )
+
 
 @router.post("/bind/start")
 def bind_start(request: Request, db: Session = Depends(get_db), admin: CurrentUser = Depends(_ADMIN)) -> dict:

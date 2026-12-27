@@ -28,6 +28,7 @@ from app.api.v1 import (
     health,
     lineage,
     market,
+    master_data,
     metrics,
     notify_channels,
     observability,
@@ -188,6 +189,7 @@ app.include_router(permissions.router, prefix="/api/v1")
 app.include_router(audit_logs.router, prefix="/api/v1")
 app.include_router(dashboards.router, prefix="/api/v1")
 app.include_router(data_service.router, prefix="/api/v1")
+app.include_router(master_data.router, prefix="/api/v1")
 app.include_router(ai.router, prefix="/api/v1")
 app.include_router(ai_models.router, prefix="/api/v1")
 app.include_router(ai_usage.router, prefix="/api/v1")
@@ -209,6 +211,9 @@ app.include_router(ws.router, prefix="/api")
 
 @app.on_event("startup")
 def on_startup() -> None:
+    from app.extension import licensing
+
+    licensing.start_watchdog()
     enforce_prod_secret()
     manager.startup(app)
     logger.info(

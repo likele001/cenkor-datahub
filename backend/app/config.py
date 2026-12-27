@@ -43,6 +43,9 @@ class Settings(BaseSettings):
 
     EXTENSIONS_ENABLED: bool = True
     EXTENSIONS_DIR: str = "./extensions"
+    # 扩展前端产物发布目录：前端 import('/.app-assets/<key>/plugin.js') 的实际落盘位置。
+    # 留空表示 <仓库根>/frontend/dist/.app-assets；安装/启用扩展时自动把 plugin.js 拷进去。
+    FRONTEND_ASSETS_DIR: str = ""
 
     # 应用市场（hub）出站信任锚：允许的 hub 主机名，逗号分隔，按域后缀匹配；留空或 * 表示不限制
     MARKET_HUB_ALLOWED_HOSTS: str = "admin.cenkor.cn,cenkor.cn,127.0.0.1,localhost"
@@ -154,6 +157,14 @@ class Settings(BaseSettings):
     def extensions_path(self) -> Path:
         p = Path(self.EXTENSIONS_DIR)
         return p if p.is_absolute() else (BASE_DIR / p).resolve()
+
+    @property
+    def frontend_assets_path(self) -> Path:
+        """SPA 静态插件目录：安装扩展后把 plugin.js 发布到这里，前端才 import 得到。"""
+        if self.FRONTEND_ASSETS_DIR:
+            p = Path(self.FRONTEND_ASSETS_DIR)
+            return p if p.is_absolute() else (BASE_DIR / p).resolve()
+        return (BASE_DIR.parent / "frontend" / "dist" / ".app-assets").resolve()
 
 
 @lru_cache
