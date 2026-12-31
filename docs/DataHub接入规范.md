@@ -350,14 +350,67 @@ events:
 
 ## 13. 当前缺口与待办（诚实记录）
 
-| # | 缺口 | 影响 | 建议动作 |
-| --- | --- | --- | --- |
-| 1 | 主数据服务 endpoints 为空 | 第 6 节流程无法落地，CRM 拿不到客户编码 | 先在「主数据服务」发布 `customer`，配一个 `md_` Key |
-| 2 | 无入站 webhook 接收器 | 业务系统无法主动推数据，只能拉 | 有秒级需求时再加；现阶段优先 Kafka |
-| 3 | 事件目录固定 8 种 | 无业务级事件，主数据变更推不出去 | 把事件目录做成库表可扩展 + 增加 `mdm.*` 事件 |
-| 4 | CRM 无机器凭据（仅 24h JWT） | DataHub 走 rest_api 连不上 CRM | CRM 加服务账号 AppKey/AppSecret |
-| 5 | CRM 3306 对 vm43 不可达 | 库直连走不通 | bgserver 防火墙加白名单 + 建 `hub_ro_crm` |
-| 6 | 凭据仍在 `.env` | 轮换与审计困难 | 中期迁到密钥管理，短期严格执行 90 天轮换 |
+| # | 缺口 | 影响 | 建议动作 | 状态（2026-12-31） |
+| --- | --- | --- | --- | --- |
+| 1 | 主数据服务 endpoints 为空 | 第 6 节流程无法落地，CRM 拿不到客户编码 | 先在「主数据服务」发布 `customer`，配一个 `md_` Key | **已解决**：已发布 `customer` 服务 |
+| 2 | 无入站 webhook 接收器 | 业务系统无法主动推数据，只能拉 | 有秒级需求时再加；现阶段优先 Kafka | 未做 |
+| 3 | 事件目录固定 8 种 | 无业务级事件，主数据变更推不出去 | 把事件目录做成库表可扩展 + 增加 `mdm.*` 事件 | 未做 |
+| 4 | CRM 无机器凭据（仅 24h JWT） | DataHub 走 rest_api 连不上 CRM | CRM 加服务账号 AppKey/AppSecret | **已解决**：CRM 开放接口 `/api/open/v1` |
+| 5 | CRM 3306 对 vm43 不可达 | 库直连走不通 | bgserver 防火墙加白名单 + 建 `hub_ro_crm` | **绕开**：改走 REST 通道，不动防火墙 |
+| 6 | 凭据仍在 `.env` | 轮换与审计困难 | 中期迁到密钥管理，短期严格执行 90 天轮换 | 未做（机器凭据已支持接口轮换） |
+
+---
+
+## 15. 实施记录：CRM 首次接入（2026-12-31）
+
+本节是规范的第一个落地样板，后续系统照着这份记录做。
+
+### 15.1 定边界
+
+| 项 | 结论 |
+| --- | --- |
+| 系统代号 | `crm` |
+| SoR 域 | `customer`（客户主数据由 CRM 产生） |
+| 通道 | REST（库直连被安全组拦，改走开放接口） |
+| 消费 | CRM 反向查 Hub 客户主数据，用于建档查重与编码回填 |
+
+### 15.2 CRM 侧改动（开源主干，已提交）
+
+| 改动 | 位置 | 说明 |
+| --- | --- | --- |
+| 机器凭据 | `ck_settings` 的 `OPEN_APP_KEY` / `OPEN_APP_SECRET` | 管理员可生成/轮换，明文只返回一次 |
+| 开放接口 | `app/api/open/v1.py` | `GET /api/open/v1/ping`、`GET /api/open/v1/customers`（支持 `updated_since` 增量）、`GET /api/open/v1/openapi.json` |
+| 凭据管理 | `GET /api/open/admin/credentials`、`POST /api/open/admin/credentials/rotate` | 需 `setting.manage` 权限 |
+| 主数据编码字段 | `crm_customers.md_code`（迁移 `20261231_01`） | 与 Hub 主数据 `code` 对应 |
+| 编码回填 | `POST /api/customers/{id}/claim-md-code`、`POST /api/customers/md-codes/claim-batch` | 按名称匹配 Hub 主数据并回填 |
+| 建档查重 | 创建客户时按 `check_on_create` 开关执行 | Hub 不可达时静默跳过，绝不阻断建档 |
+| 连接器 | `app/integration/connectors/datahub.py`（`driver_type=datahub`） | 只做读主数据，不推送订单 |
+
+### 15.3 Hub 侧配置
+
+| 对象 | 值 |
+| --- | --- |
+| 域 | `customer`（客户主数据） |
+| 模型 | `customer`（13 个字段，已发布） |
+| 编码方案 | `customer_code`：`CUS-` + 6 位流水，永不复用 |
+| 主数据服务 | `https://datahub.dev.cenkor.site/api/v1/master-data/api/customer`，Key 前缀 `md_` |
+| 已导入记录 | CRM 存量 10 条客户，编码 `CUS-000001` ~ `CUS-000010` |
+
+### 15.4 联调结果
+
+| 检查项 | 结果 |
+| --- | --- |
+| CRM 开放接口鉴权 | 无 Key → 401；带 Key → 200 |
+| Hub 主数据服务鉴权 | 无 Key → 401；带 Key → 200 |
+| CRM → Hub 连通 | `连接成功，已发现主数据服务：customer` |
+| 编码回填 | 10 条全匹配，`matched=10 missed=0` |
+| 建档查重 | 重名客户返回 409 并带出 Hub 编码；不重名正常创建 |
+
+### 15.5 剩余动作
+
+1. **CRM 后端重启**（宝塔 Python 项目管理里手动重启），新接口与连接器才在生产进程生效。
+2. Hub 侧如需把 CRM 客户同步进 ODS，在「数据源」新建 `rest_api` 通道：`base_url=https://crm.cenkor.cn/api/open/v1`，两个请求头 `X-App-Key` / `X-App-Secret`，分页用 `page`，增量字段 `updated_since`（取上批最大 `updated_at`）。
+3. `check_on_create` 目前靠连接配置开关；后续做进客户列表页的开关与提示，前置查重体验更好。
 
 ---
 
@@ -366,3 +419,5 @@ events:
 | 日期 | 版本 | 变更 | 人 |
 | --- | --- | --- | --- |
 | 2026-12-31 | v1.0 | 首版，依据 DataHub v0.4.x 实测能力编写 | — |
+| 2026-12-31 | v1.1 | 增加第 15 节 CRM 首次接入实施记录；更新缺口状态 | — |
+
