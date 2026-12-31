@@ -1,14 +1,18 @@
 """REST API 连接器：page / offset / cursor 三种分页，支持全量与增量。"""
 from __future__ import annotations
 
+import json
 import time
+from dataclasses import replace
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any, Iterator
 
 import httpx
 
 from app.connector.base import BaseConnector, ColumnSpec, ConnectorError, ExtractBatch
 from app.connector.registry import register
-from app.connector.typemap import infer_clickhouse_type, normalize_value
+from app.connector.typemap import coerce_by_hint, infer_clickhouse_type, normalize_value
 
 
 def _dig(payload: Any, path: str | None) -> Any:
@@ -69,6 +73,15 @@ class RestApiConnector(BaseConnector):
 
     def _client(self) -> httpx.Client:
         headers, auth = self._auth()
+        # 多请求头凭据（如 X-App-Key + X-App-Secret）：secret.headers 与 config.headers 合并
+        secret_headers = self.secret.get("headers") or {}
+        if isinstance(secret_headers, str):
+            try:
+                secret_headers = json.loads(secret_headers)
+            except ValueError:
+                secret_headers = {}
+        if isinstance(secret_headers, dict):
+            headers.update({str(k): str(v) for k, v in secret_headers.items()})
         extra_headers = self.config.get("headers") or {}
         if isinstance(extra_headers, dict):
             headers.update({str(k): str(v) for k, v in extra_headers.items()})
@@ -152,33 +165,78 @@ class RestApiConnector(BaseConnector):
             "server_version": "rest_api",
         }
 
+    def _hints(self) -> dict[str, str]:
+        """按列强制类型（config.type_hints = {"updated_at": "datetime"}）。"""
+        hints = self.config.get("type_hints") or {}
+        if not isinstance(hints, dict):
+            return {}
+        return {str(k): str(v) for k, v in hints.items()}
+
+    @staticmethod
+    def _hint_type(hint: str) -> str:
+        h = (hint or "").strip().lower()
+        fixed = {
+            "int": "Int64",
+            "integer": "Int64",
+            "bigint": "Int64",
+            "float": "Float64",
+            "double": "Float64",
+            "bool": "Bool",
+            "boolean": "Bool",
+            "datetime": "DateTime",
+            "date": "Date",
+            "string": "String",
+            "str": "String",
+        }
+        if h in fixed:
+            return fixed[h]
+        if h.startswith("decimal"):
+            return "Decimal(18,4)"
+        raise ConnectorError("E_TYPE_UNSUPPORTED", f"不支持的 type_hints: {hint}")
+
+    @classmethod
+    def _widen(cls, values: list[Any]) -> str:
+        """多行采样推断：同类取该类，数值混用取 Float64，跨族退回 String。"""
+        kinds: set[str] = set()
+        for v in values:
+            if v is None:
+                continue
+            if isinstance(v, bool):
+                kinds.add("Bool")
+            elif isinstance(v, int):
+                kinds.add("Int64")
+            elif isinstance(v, float):
+                kinds.add("Float64")
+            elif isinstance(v, Decimal):
+                kinds.add("Decimal(18,4)")
+            elif isinstance(v, datetime):
+                kinds.add("DateTime")
+            elif isinstance(v, date):
+                kinds.add("Date")
+            elif isinstance(v, str):
+                kinds.add("String")
+            else:
+                return "String"
+        if not kinds:
+            return "String"
+        if kinds <= {"Int64", "Float64"}:
+            return "Int64" if kinds == {"Int64"} else "Float64"
+        if len(kinds) == 1:
+            return next(iter(kinds))
+        return "String"
+
     def discover_schema(self, table: str | None = None) -> list[ColumnSpec]:
         self._validate()
         pagination = self.config.get("pagination") or {}
         params: dict[str, Any] = {}
         if pagination.get("type") in ("page", "offset", "cursor"):
             size_param = pagination.get("size_param") or "size"
-            params[size_param] = 1
+            params[size_param] = int(pagination.get("sample_size") or 50)
         with self._client() as client:
             payload = self._request(client, params)
         records = self._records(payload)
-        if not records:
-            return []
         field_mapping = self.config.get("field_mapping") or {}
-        sample = records[0]
-        specs: list[ColumnSpec] = []
-        for key, value in sample.items():
-            target_name = field_mapping.get(key, key)
-            norm = normalize_value(value)
-            specs.append(
-                ColumnSpec(
-                    name=target_name,
-                    source_type=type(value).__name__,
-                    target_type=infer_clickhouse_type(norm),
-                    nullable=norm is None,
-                )
-            )
-        return specs
+        return [replace(c, name=field_mapping.get(c.name, c.name)) for c in self._columns_from_records(records)]
 
     def _iter_pages(
         self, batch_size: int, extra_params: dict[str, Any]
@@ -269,12 +327,15 @@ class RestApiConnector(BaseConnector):
                 if records:
                     yield [self._map_row(r, field_mapping) for r in records], {}
 
-    @staticmethod
-    def _map_row(row: dict[str, Any], field_mapping: dict[str, str]) -> dict[str, Any]:
-        return {
-            field_mapping.get(k, k): normalize_value(v)
-            for k, v in row.items()
-        }
+    def _map_row(self, row: dict[str, Any], field_mapping: dict[str, str]) -> dict[str, Any]:
+        hints = self._hints()
+        mapped: dict[str, Any] = {}
+        for key, value in row.items():
+            if key in hints:
+                mapped[field_mapping.get(key, key)] = coerce_by_hint(value, hints[key])
+            else:
+                mapped[field_mapping.get(key, key)] = normalize_value(value)
+        return mapped
 
     def _batches(
         self, table: str, batch_size: int, extra_params: dict[str, Any]
@@ -297,18 +358,38 @@ class RestApiConnector(BaseConnector):
                 )
 
     def _columns_from_records(self, records: list[dict[str, Any]]) -> list[ColumnSpec]:
+        """按前 50 行联合推断列类型（首行为空不再一律判成字符串）。"""
         if not records:
             return []
-        sample = records[0]
-        return [
-            ColumnSpec(
-                name=k,
-                source_type=type(v).__name__,
-                target_type=infer_clickhouse_type(v),
-                nullable=v is None,
+        hints = self._hints()
+        sample = records[:50]
+        names: list[str] = []
+        for record in sample:
+            for key in record:
+                if key not in names:
+                    names.append(key)
+        specs: list[ColumnSpec] = []
+        for name in names:
+            values = [record.get(name) for record in sample]
+            non_null = [v for v in values if v is not None]
+            hint = hints.get(name)
+            if hint:
+                target = self._hint_type(hint)
+                nullable = len(non_null) != len(values)
+            else:
+                target = self._widen(non_null) if non_null else "String"
+                nullable = len(non_null) != len(values)
+                if target == "String" and non_null and not all(isinstance(v, str) for v in non_null):
+                    nullable = True
+            specs.append(
+                ColumnSpec(
+                    name=name,
+                    source_type=type(non_null[0]).__name__ if non_null else "NoneType",
+                    target_type=target,
+                    nullable=nullable,
+                )
             )
-            for k, v in sample.items()
-        ]
+        return specs
 
     def extract_full(self, table: str, batch_size: int) -> Iterator[ExtractBatch]:
         yield from self._batches(table, batch_size, {})

@@ -40,6 +40,7 @@ CONNECTOR_FIELDS: dict[str, list[dict[str, Any]]] = {
         _f("size_param", "分页大小参数", placeholder="size"),
         _f("token", "Bearer Token", placeholder="auth_type=bearer 时填写", secret=True),
         _f("api_key", "API Key", placeholder="auth_type=api_key 时填写", secret=True),
+        _f("extra_headers", "附加请求头 JSON", placeholder='{"X-App-Secret": "..."}', secret=True, secret_path="headers"),
         _f("basic_user", "Basic 用户名", placeholder="auth_type=basic 时填写", secret_path="basic.user"),
         _f("basic_password", "Basic 密码", placeholder="auth_type=basic 时填写", secret_path="basic.password"),
     ],

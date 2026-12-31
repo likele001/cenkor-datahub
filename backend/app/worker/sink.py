@@ -262,6 +262,9 @@ class OdsSink:
                         v = v.astimezone(TZ).replace(tzinfo=None)
                 elif isinstance(v, (dict, list)):
                     v = json.dumps(v, ensure_ascii=False)
+                elif v is not None and not isinstance(v, str) and base_ch_type(c.target_type) == "String":
+                    # 源端同列混有数字/字符串时按字符串落库，避免 1 个整数把整批写挂
+                    v = str(v)
                 line.append(v)
             line.extend([batch_id, source_table])
             data.append(line)

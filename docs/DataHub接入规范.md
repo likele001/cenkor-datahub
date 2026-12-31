@@ -1,6 +1,6 @@
 # Cenkor DataHub 接入规范
 
-> 版本：v1.0
+> 版本：v1.2
 > 适用：Cenkor DataHub v0.4.x（VM43 生产实例，`/www/wwwroot/datahub`）
 > 状态：正式执行。今后接入任何业务系统（CRM / ERP / MES / QMS / WMS / 第三方 SaaS 等）一律按本规范走，不再逐次重新设计。
 > 维护：本文件为唯一权威版本，不再保留 `sync_*` 副本。
@@ -408,9 +408,43 @@ events:
 
 ### 15.5 剩余动作
 
-1. **CRM 后端重启**（宝塔 Python 项目管理里手动重启），新接口与连接器才在生产进程生效。
-2. Hub 侧如需把 CRM 客户同步进 ODS，在「数据源」新建 `rest_api` 通道：`base_url=https://crm.cenkor.cn/api/open/v1`，两个请求头 `X-App-Key` / `X-App-Secret`，分页用 `page`，增量字段 `updated_since`（取上批最大 `updated_at`）。
+1. ~~CRM 后端重启~~ —— 已于 2026-12-31 18:20 重启，生产接口与连接器全部生效。
+2. ~~Hub 侧把 CRM 客户同步进 ODS~~ —— 已落地，见 15.6。
 3. `check_on_create` 目前靠连接配置开关；后续做进客户列表页的开关与提示，前置查重体验更好。
+4. 增量通道还没接：CRM 开放接口支持 `updated_since`，但 REST 连接器的增量游标暂按「页号」推进，不能直接当时间水位；要接增量需给连接器加「游标取本批最大 `updated_at`」的能力，或在 Hub 侧用调度器按窗口拉。
+
+### 15.6 ODS 落地：CRM 客户 → `datahub_ods.crm_customer`
+
+「往上走」那一半走通了：Hub 定时把 CRM 客户拉进 ODS，业务系统零改动，只开一个只读接口。
+
+| 对象 | 值 |
+| --- | --- |
+| 数据源 | `crm`（`rest_api`），域名 `customer`，id=75 |
+| 连接 | `default`（id=69）：`base_url=https://crm.cenkor.cn`，`resource=api/open/v1/customers`，`auth_type=api_key` + 附加请求头 `X-App-Secret`，`record_path=data.items`，`total_path=data.total`，分页 `page/page_size=200` |
+| 同步任务 | `crm_customer_to_ods`（id=122），`full`，每日 02:00（`0 2 * * *`），写 `datahub_ods.crm_customer`，批 500 行，超时 600s |
+| 字段类型 | `type_hints`：`id/owner_id` → `Int64`，`created_at/updated_at` → `DateTime`，其余字符串 |
+| ODS 表 | `ReplacingMergeTree(updated_at)`，`ORDER BY id`，按月分区，`TTL updated_at + 12 MONTH` |
+| 数据血缘 | `crm.customers`（source）→ `sync:crm_customer_to_ods` → `datahub_ods.crm_customer`（ods），`/api/v1/lineage/rebuild` 已收录 |
+| 资产目录 | 三类资产已进「数据地图」：`source/crm.customers`、`source/sync:crm_customer_to_ods`、`ods/datahub_ods.crm_customer` |
+
+实测结果（2026-12-31）：
+
+| 检查项 | 结果 |
+| --- | --- |
+| 连接器自测 | `请求成功，样本记录 1 条`（585 ms） |
+| 首次同步 | `success`，读 10 写 10 |
+| 重跑幂等 | 原始行 20、`FINAL` 后 10 —— 同 `id` 按 `updated_at` 去重，重复跑不会翻倍 |
+| 类型正确性 | `owner_id` 为 `Nullable(Int64)`（CRM 里部分客户无负责人），时间列为 `DateTime` 而非字符串 |
+
+#### 为此补的两个连接器能力（`cenkor-datahub` 主干）
+
+| 改动 | 位置 | 说明 |
+| --- | --- | --- |
+| 多请求头凭据 | `app/connector/builtin/rest_api.py`、`app/connector/ui_schema.py` | `secret.headers` 与 `config.headers` 合并发送，表单新增「附加请求头 JSON」；凭据走 AES-GCM 加密的 `secret_json_enc`，不进 `config_json` 明文 |
+| 类型推断 + 按列指定类型 | `app/connector/builtin/rest_api.py` | 原来只看第一条记录推断列类型，首行该字段为空就被判成字符串，后续整数写库报 `object of type 'int' has no len()`。改为前 50 行联合推断（同族取族、数值混用取 `Float64`、跨族退回 `String`），并支持 `config.type_hints` 显式指定列类型 |
+| 字符串列写入兜底 | `app/worker/sink.py` | 目标列为字符串族时把 int/float 值强转字符串，单条异常数据不再拖垮整批 |
+
+> 注意：这两处是后端代码改动，`datahub-api` / `datahub-worker` 两个 systemd 服务重启后才在运行进程生效；改之前跑的定时任务会继续用老连接器。
 
 ---
 
@@ -420,4 +454,5 @@ events:
 | --- | --- | --- | --- |
 | 2026-12-31 | v1.0 | 首版，依据 DataHub v0.4.x 实测能力编写 | — |
 | 2026-12-31 | v1.1 | 增加第 15 节 CRM 首次接入实施记录；更新缺口状态 | — |
+| 2026-12-31 | v1.2 | 增加 15.6 ODS 落地（`crm_customer_to_ods`）；补 REST 连接器多请求头、类型推断与写入兜底 | — |
 
