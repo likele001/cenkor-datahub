@@ -1,6 +1,6 @@
 # Cenkor DataHub 接入规范
 
-> 版本：v1.2
+> 版本：v1.3
 > 适用：Cenkor DataHub v0.4.x（VM43 生产实例，`/www/wwwroot/datahub`）
 > 状态：正式执行。今后接入任何业务系统（CRM / ERP / MES / QMS / WMS / 第三方 SaaS 等）一律按本规范走，不再逐次重新设计。
 > 维护：本文件为唯一权威版本，不再保留 `sync_*` 副本。
@@ -410,8 +410,9 @@ events:
 
 1. ~~CRM 后端重启~~ —— 已于 2026-12-31 18:20 重启，生产接口与连接器全部生效。
 2. ~~Hub 侧把 CRM 客户同步进 ODS~~ —— 已落地，见 15.6。
-3. `check_on_create` 目前靠连接配置开关；后续做进客户列表页的开关与提示，前置查重体验更好。
-4. 增量通道还没接：CRM 开放接口支持 `updated_since`，但 REST 连接器的增量游标暂按「页号」推进，不能直接当时间水位；要接增量需给连接器加「游标取本批最大 `updated_at`」的能力，或在 Hub 侧用调度器按窗口拉。
+3. ~~`check_on_create` 只有连接配置开关~~ —— 已做进控制台，见 15.8。
+4. ~~增量通道没接~~ —— 已接，见 15.7。
+5. 事件推送链路仍未做（入站 webhook 接收器 + `mdm.*` 业务事件），需要时再补。
 
 ### 15.6 ODS 落地：CRM 客户 → `datahub_ods.crm_customer`
 
@@ -436,6 +437,50 @@ events:
 | 重跑幂等 | 原始行 20、`FINAL` 后 10 —— 同 `id` 按 `updated_at` 去重，重复跑不会翻倍 |
 | 类型正确性 | `owner_id` 为 `Nullable(Int64)`（CRM 里部分客户无负责人），时间列为 `DateTime` 而非字符串 |
 
+### 15.7 增量同步：把「页号游标」换成「时间水位」
+
+原来 REST 连接器的增量游标取的是「页号」（`1`、`2`、`3`），传给 `updated_since` 完全是错的，所以这条链路只能全量。今天补上了。
+
+| 项 | 说明 |
+| --- | --- |
+| 新配置 | `config.incremental.cursor_field`（如 `updated_at`）：每批取该列最大值作为游标 |
+| 游标格式 | 时间统一 `YYYY-MM-DD HH:MM:SS`，与 CRM `updated_since` 约定一致 |
+| 兼容 | 不配 `cursor_field` 时退回原「分页游标」行为，已有任务不受影响 |
+| 列标记 | 该列自动 `is_cursor=True`，引擎增量任务据此认游标键 |
+| 表单 | 连接表单新增「增量参数名」「增量游标字段」两个输入 |
+
+任务改为增量：`crm_customer_to_ods` 的 `mode` 由 `full` 改为 `incremental`，`incremental = {"param": "updated_since", "cursor_field": "updated_at"}`。
+
+实测（2026-12-31 / 2027-01-01）：
+
+| 场景 | 结果 |
+| --- | --- |
+| 首次（游标为空） | `success` 读 10 写 10，游标推进到 `2026-12-31 17:18:05` |
+| 第二轮（用上次游标） | `success` 读 10 写 10，游标不变 |
+| 游标人为推到 `2027-01-01 00:00:00` | `success` 读 0 写 0 —— 证明参数真的传到源端并生效 |
+| 清空游标重跑 | `success` 读 10 写 10，游标回到 `2026-12-31 17:18:05` |
+
+**要知道的细节**：CRM 侧用 `updated_at >= since` 过滤（不是 `>`），所以「正好等于水位」的那批记录每轮都会被重拉一遍；这里 10 条客户的 `updated_at` 恰好同秒，于是每轮都读 10 行。写入侧靠 `ReplacingMergeTree(updated_at)` 按 `id` 去重，不会产生重复数据，但如果源端某秒内记录很多，会有一点白拉的开销。真要抠这个，得让源端支持 `>` 或加 `(updated_at, id)` 复合水位。
+
+### 15.8 CRM 控制台落地（前端）
+
+之前这些能力只能靠接口和改配置来用，现在进了界面。CRM 前端是 Vue3 + Element Plus，`nginx` 直接指向 `frontend/dist` 静态直出，不重启后端。
+
+| 页面 | 新增 | 说明 |
+| --- | --- | --- |
+| 客户管理 | 「中台编码」列 | 有编码显示编码，没有显示「未认领」标签 |
+| 客户管理 | 工具栏「回填中台编码」 | 批量按名称对齐，调 `POST /api/customers/md-codes/claim-batch`（limit 1000），提示回填/未匹配条数 |
+| 客户管理 | 行内「认领编码」 | 未认领的行才出现，调 `POST /api/customers/{id}/claim-md-code` |
+| 外部连接 | 鉴权方式加「API Key」 | datahub 驱动用 `X-API-Key` 鉴权，原来选项里没有，选不到就没法配 |
+| 外部连接 | 主数据服务 / 建档前查重 | 写进连接的 `config_json`（`service_path`、`check_on_create`），列表加「中台查重」状态列 |
+| 外部连接 | 开放接口凭据面板 | 掩码展示 AppKey/AppSecret；「生成 / 轮换」后新凭据明文只显示一次并可一键复制 |
+
+顺手修了一个会咬人的后端问题：`PUT /api/integration/connections/{id}` 原来无条件用请求体覆盖 `config_json`，编辑 datahub 连接时会把 `service_path`、`check_on_create` 悄悄抹掉。现在请求体不带 `config_json` 就保留原值。
+
+发布方式：`cd frontend && npm run build-only`（vite 构建，约 3 秒），产物直接进 `dist/`，刷新浏览器即可。前端改动不需要重启后端；**`connections.py` 那处小修要重启 CRM 后端才生效**（新前端会显式回传 `config_json`，所以即使没重启也不会再丢配置）。
+
+提交：`cenkor-crm` `ea7cdbc`（另把 `*.bak.*` 加进 `.gitignore`，补丁备份不再污染工作区）。
+
 #### 为此补的两个连接器能力（`cenkor-datahub` 主干）
 
 | 改动 | 位置 | 说明 |
@@ -455,4 +500,5 @@ events:
 | 2026-12-31 | v1.0 | 首版，依据 DataHub v0.4.x 实测能力编写 | — |
 | 2026-12-31 | v1.1 | 增加第 15 节 CRM 首次接入实施记录；更新缺口状态 | — |
 | 2026-12-31 | v1.2 | 增加 15.6 ODS 落地（`crm_customer_to_ods`）；补 REST 连接器多请求头、类型推断与写入兜底 | — |
+| 2027-01-01 | v1.3 | 增加 15.7 增量同步（时间水位）、15.8 CRM 控制台落地 | — |
 

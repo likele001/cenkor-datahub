@@ -165,6 +165,22 @@ class RestApiConnector(BaseConnector):
             "server_version": "rest_api",
         }
 
+    def _cursor_field(self) -> str:
+        """增量游标字段（config.incremental.cursor_field），空表示沿用分页游标。"""
+        inc = self.config.get("incremental") or {}
+        if isinstance(inc, dict):
+            return str(inc.get("cursor_field") or "")
+        return ""
+
+    @staticmethod
+    def _fmt_cursor(value: Any) -> str:
+        """游标值统一成字符串：时间按 YYYY-MM-DD HH:MM:SS，其他直接 str。"""
+        if isinstance(value, datetime):
+            return value.strftime("%Y-%m-%d %H:%M:%S")
+        if isinstance(value, date):
+            return value.strftime("%Y-%m-%d")
+        return str(value)
+
     def _hints(self) -> dict[str, str]:
         """按列强制类型（config.type_hints = {"updated_at": "datetime"}）。"""
         hints = self.config.get("type_hints") or {}
@@ -343,12 +359,26 @@ class RestApiConnector(BaseConnector):
         self._validate()
         size = min(int(batch_size), self.max_batch_rows)
         columns: list[ColumnSpec] | None = None
+        field_mapping = self.config.get("field_mapping") or {}
+        cursor_field = self._cursor_field()
+        cursor_key = field_mapping.get(cursor_field, cursor_field) if cursor_field else ""
         for records, meta in self._iter_pages(size, extra_params):
             if columns is None:
                 columns = self._columns_from_records(records)
             for i in range(0, len(records), size):
                 chunk = records[i : i + size]
-                cursor_value = str(meta.get("next") or meta.get("page") or meta.get("offset") or "")
+                cursor_value = ""
+                if cursor_key:
+                    values = [r.get(cursor_key) for r in chunk]
+                    values = [v for v in values if v is not None]
+                    if values:
+                        try:
+                            cursor_value = self._fmt_cursor(max(values))
+                        except TypeError:
+                            cursor_value = ""
+                if not cursor_value:
+                    # 未配 cursor_field 时退回分页游标（老行为，兼容已有任务）
+                    cursor_value = str(meta.get("next") or meta.get("page") or meta.get("offset") or "")
                 yield ExtractBatch(
                     table=table,
                     columns=columns,
@@ -362,6 +392,7 @@ class RestApiConnector(BaseConnector):
         if not records:
             return []
         hints = self._hints()
+        cursor_field = self._cursor_field()
         sample = records[:50]
         names: list[str] = []
         for record in sample:
@@ -387,6 +418,7 @@ class RestApiConnector(BaseConnector):
                     source_type=type(non_null[0]).__name__ if non_null else "NoneType",
                     target_type=target,
                     nullable=nullable,
+                    is_cursor=bool(cursor_field) and name == cursor_field,
                 )
             )
         return specs

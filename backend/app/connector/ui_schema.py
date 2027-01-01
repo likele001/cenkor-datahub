@@ -38,6 +38,8 @@ CONNECTOR_FIELDS: dict[str, list[dict[str, Any]]] = {
         _f("record_path", "记录路径", placeholder="data.items"),
         _f("pagination_type", "分页方式", options=["none", "page", "offset", "cursor"], path="pagination.type"),
         _f("size_param", "分页大小参数", placeholder="size"),
+        _f("incremental_param", "增量参数名", placeholder="updated_since", path="incremental.param"),
+        _f("cursor_field", "增量游标字段", placeholder="updated_at（取该列本批最大值推进）", path="incremental.cursor_field"),
         _f("token", "Bearer Token", placeholder="auth_type=bearer 时填写", secret=True),
         _f("api_key", "API Key", placeholder="auth_type=api_key 时填写", secret=True),
         _f("extra_headers", "附加请求头 JSON", placeholder='{"X-App-Secret": "..."}', secret=True, secret_path="headers"),
