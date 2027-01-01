@@ -107,8 +107,59 @@ def _beat() -> None:
     write_heartbeat("worker", queue=queue)
 
 
+def _load_worker_extensions() -> None:
+    """Worker 不挂 HTTP 路由，仅加载已启用扩展的 on_startup 钩子（例如注册连接器）。"""
+    try:
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        from app.config import settings as _settings
+        from app.extension.loader import _load_module
+        from app.extension.manifest import load_manifest
+        from app.models.extension import ExtRegistry
+
+        db = SessionLocal()
+        try:
+            keys = [r.key for r in db.query(ExtRegistry).filter(ExtRegistry.status == "enabled").all()]
+        finally:
+            db.close()
+        base = Path(_settings.extensions_path)
+        for key in keys:
+            ext_dir = base / key
+            if not ext_dir.is_dir():
+                continue
+            try:
+                manifest = load_manifest(ext_dir, check_dir_name=True, core_version=_settings.version)
+                if "on_startup" not in (manifest.hooks or []):
+                    continue
+                backend_dir = ext_dir / "backend"
+                hooks_file = backend_dir / "hooks.py"
+                if not hooks_file.is_file():
+                    continue
+                if str(backend_dir) not in sys.path:
+                    sys.path.append(str(backend_dir))
+                mod = _load_module(hooks_file, f"datahub_worker_ext_{key.replace('-', '_')}_hooks")
+                fn = getattr(mod, "on_startup", None)
+                if callable(fn):
+                    ctx = SimpleNamespace(
+                        key=key,
+                        version=manifest.version,
+                        core_version=_settings.version,
+                        data_dir=Path(_settings.DATA_DIR),
+                        settings=_settings,
+                        logger=logging.getLogger(f"[worker:extension:{key}]"),
+                    )
+                    fn(ctx)
+                    logger.info("[worker] 已加载扩展 %s 的 on_startup 钩子", key)
+            except Exception as exc:  # noqa: BLE001 - 单个扩展失败不影响 worker 启动
+                logger.warning("[worker] 扩展 %s 加载失败: %s", key, exc)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[worker] 扩展钩子加载异常: %s", exc)
+
+
 def main() -> int:
     enforce_prod_secret()
+    _load_worker_extensions()
     parser = argparse.ArgumentParser(description="Cenkor DataHub worker")
     parser.add_argument("--once", default=None, metavar="JOB_KEY", help="立即执行单个任务并退出")
     parser.add_argument(
