@@ -441,7 +441,9 @@ class SyncEngine:
                             ]
                             rows_read += len(rows)
                             if not table_ready:
-                                drift_report = sink.ensure_table(ch_db, ch_table, mapped_cols)
+                                drift_report = sink.ensure_table(
+                                    ch_db, ch_table, mapped_cols, batch_rows=rows
+                                )
                                 if isinstance(drift_report, dict) and (
                                     drift_report.get("added") or drift_report.get("extra")
                                 ):

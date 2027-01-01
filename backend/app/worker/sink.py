@@ -102,6 +102,33 @@ def analyze_schema_drift(
     return {"added": added, "extra": extra, "incompatible": incompatible}
 
 
+def _split_tolerable(
+    incompatible: list[dict[str, Any]], batch_rows: list[dict[str, Any]] | None
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """把「实际能写进去」的类型冲突从硬错误里摘出来，避免假漂移把整批作业打死。
+
+    宽容两类（都不丢数据、不改列语义）：
+    1. ODS 现列已是字符串族：源端数字值由 insert_batch 转成字符串落库，天然可写；
+    2. 本批次该列全为 NULL：增量首轮样本推断不出类型（会退化成 String），
+       但写进去的只有 NULL，任何列类型都能接。
+    batch_rows 为 None（调用方没传批次数据）时保持原严格语义。
+    """
+    if batch_rows is None:
+        return incompatible, []
+    kept: list[dict[str, Any]] = []
+    tolerated: list[dict[str, Any]] = []
+    for item in incompatible:
+        name = item["column"]
+        if base_ch_type(item["existing"]) == "String":
+            tolerated.append({**item, "reason": "existing_string_family"})
+            continue
+        if all(row.get(name) is None for row in batch_rows):
+            tolerated.append({**item, "reason": "batch_all_null"})
+            continue
+        kept.append(item)
+    return kept, tolerated
+
+
 def _column_def(name: str, target_type: str, nullable: bool) -> str:
     t = target_type if target_type.startswith("Nullable(") else (
         f"Nullable({target_type})" if nullable else target_type
@@ -139,7 +166,13 @@ class OdsSink:
                 pass
             self._client = None
 
-    def ensure_table(self, db: str, table: str, columns: list[ColumnSpec]) -> None:
+    def ensure_table(
+        self,
+        db: str,
+        table: str,
+        columns: list[ColumnSpec],
+        batch_rows: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         qdb, qtbl = _q(db), _q(table)
         try:
             db_exists = self.client.query(
@@ -164,6 +197,15 @@ class OdsSink:
             existing_types = {r[0]: r[1] for r in rows if not str(r[0]).startswith("_")}
             report = analyze_schema_drift(existing_types, columns)
             if report["incompatible"]:
+                kept, tolerated = _split_tolerable(report["incompatible"], batch_rows)
+                report["incompatible"] = kept
+                if tolerated:
+                    report["tolerated"] = tolerated
+                    logger.warning(
+                        "[sink] ODS 表 %s.%s 类型冲突已宽容处理（字符串族现列 / 本批次全 NULL）: %s",
+                        db, table, tolerated,
+                    )
+            if report["incompatible"]:
                 raise ConnectorError(
                     "E_SCHEMA_DRIFT",
                     f"ODS 表 {db}.{table} 存在不兼容列类型变更"
@@ -182,10 +224,27 @@ class OdsSink:
                             f"ODS 表 {db}.{table} 追加列 {c.name} 失败: {exc}",
                             retryable=True,
                         ) from exc
-            if report["added"] or report["extra"]:
+            # 新增数据出现 NULL 但 ODS 原列非空时，将列放宽为 Nullable，避免写入报错
+            widened: list[str] = []
+            for c in columns:
+                existing_type = existing_types.get(c.name)
+                if c.nullable and existing_type and not existing_type.startswith("Nullable("):
+                    try:
+                        self.client.command(
+                            f"ALTER TABLE {qdb}.{qtbl} MODIFY COLUMN "
+                            f"{_q(c.name)} Nullable({_unwrap_ch_type(existing_type)})"
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        raise ConnectorError(
+                            "E_SINK_WRITE_FAILED",
+                            f"ODS 表 {db}.{table} 放宽列 {c.name} 可空失败: {exc}",
+                            retryable=True,
+                        ) from exc
+                    widened.append(c.name)
+            if report["added"] or report["extra"] or widened:
                 logger.warning(
-                    "[sink] ODS 表 %s.%s 结构漂移已兼容处理 added=%s extra(忽略)=%s",
-                    db, table, report["added"], report["extra"],
+                    "[sink] ODS 表 %s.%s 结构漂移已兼容处理 added=%s extra(忽略)=%s nullable_widened=%s",
+                    db, table, report["added"], report["extra"], widened,
                 )
             return {"created": False, **report}
 
