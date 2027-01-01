@@ -108,7 +108,12 @@ def _beat() -> None:
 
 
 def _load_worker_extensions() -> None:
-    """Worker 不挂 HTTP 路由，仅加载已启用扩展的 on_startup 钩子（例如注册连接器）。"""
+    """Worker 不挂 HTTP 路由，仅加载已启用扩展的 on_startup 钩子（例如注册连接器）。
+
+    分两遍走：先把**所有**已启用扩展的 backend 目录塞进 sys.path，再逐个跑钩子。
+    governance / manufacturing-metrics / dashboard-studio 会跨扩展 import
+    metric-engine 的模块，扩展路径没提前就位就会 No module named 'metric_engine_models'。
+    """
     try:
         from pathlib import Path
         from types import SimpleNamespace
@@ -124,21 +129,27 @@ def _load_worker_extensions() -> None:
         finally:
             db.close()
         base = Path(_settings.extensions_path)
+
+        candidates: list = []
         for key in keys:
             ext_dir = base / key
             if not ext_dir.is_dir():
                 continue
             try:
                 manifest = load_manifest(ext_dir, check_dir_name=True, core_version=_settings.version)
-                if "on_startup" not in (manifest.hooks or []):
-                    continue
-                backend_dir = ext_dir / "backend"
-                hooks_file = backend_dir / "hooks.py"
-                if not hooks_file.is_file():
-                    continue
-                if str(backend_dir) not in sys.path:
-                    sys.path.append(str(backend_dir))
-                mod = _load_module(hooks_file, f"datahub_worker_ext_{key.replace('-', '_')}_hooks")
+            except Exception as exc:  # noqa: BLE001 - 单个扩展 manifest 异常不影响 worker 启动
+                logger.warning("[worker] 扩展 %s manifest 读取失败: %s", key, exc)
+                continue
+            backend_dir = ext_dir / "backend"
+            if backend_dir.is_dir() and str(backend_dir) not in sys.path:
+                sys.path.append(str(backend_dir))
+            hooks_file = backend_dir / "hooks.py"
+            if "on_startup" in (manifest.hooks or []) and hooks_file.is_file():
+                candidates.append((key, manifest, backend_dir))
+
+        for key, manifest, backend_dir in candidates:
+            try:
+                mod = _load_module(backend_dir / "hooks.py", f"datahub_worker_ext_{key.replace('-', '_')}_hooks")
                 fn = getattr(mod, "on_startup", None)
                 if callable(fn):
                     ctx = SimpleNamespace(
